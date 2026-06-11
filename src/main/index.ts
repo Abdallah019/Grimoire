@@ -14,7 +14,9 @@ const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
 const trustedSenders = new WeakSet<WebContents>()
 
-const MAX_WRITE_BYTES = 1_000_000
+// Generous: a confirmed paste arrives as ONE write, so this must comfortably
+// exceed any realistic paste while still bounding a runaway sender.
+const MAX_WRITE_BYTES = 8_000_000
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -61,8 +63,21 @@ function on(channel: string, fn: (event: IpcMainEvent, ...args: unknown[]) => vo
   })
 }
 
+function isPtyCreateOptions(opts: unknown): opts is PtyCreateOptions {
+  if (typeof opts !== 'object' || opts === null) return false
+  const o = opts as PtyCreateOptions
+  return (
+    typeof o.cols === 'number' &&
+    typeof o.rows === 'number' &&
+    (o.sshHost === undefined || typeof o.sshHost === 'string')
+  )
+}
+
 function registerIpc(): void {
-  handle(IPC.PtyCreate, (event, opts) => ptys.create(opts as PtyCreateOptions, event.sender))
+  handle(IPC.PtyCreate, (event, opts) => {
+    if (!isPtyCreateOptions(opts)) throw new Error('Invalid pty options')
+    return ptys.create(opts, event.sender)
+  })
   on(IPC.PtyWrite, (_event, id, data) => {
     // A malformed payload must not throw inside an ipcMain.on listener.
     if (typeof id !== 'string' || typeof data !== 'string' || data.length > MAX_WRITE_BYTES) return
@@ -117,7 +132,12 @@ function buildMenu(): void {
     ...(!app.isPackaged ? [{ role: 'viewMenu' } as MenuItemConstructorOptions] : []),
     {
       label: 'Window',
-      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }]
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { role: 'togglefullscreen' },
+        { role: 'front' }
+      ]
     }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -137,9 +157,13 @@ if (!app.requestSingleInstanceLock()) {
     }
   })
 
-  // ADR 0003: offline-only — the renderer never navigates and never opens windows.
+  // ADR 0003: offline-only — the renderer never navigates and never opens
+  // windows. Same-URL navigation is a reload (the crash screen's only recovery
+  // path) and stays allowed.
   app.on('web-contents-created', (_event, contents) => {
-    contents.on('will-navigate', (event) => event.preventDefault())
+    contents.on('will-navigate', (event, url) => {
+      if (url !== contents.getURL()) event.preventDefault()
+    })
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   })
 

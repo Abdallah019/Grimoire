@@ -4,6 +4,26 @@ import type { Connection, Runbook, RunbookStep, Snippet } from '../../../../shar
 import { extractPlaceholderKeys } from '../../../../shared/types'
 import '../../library.css'
 
+/**
+ * Shared submit wrapper: main now rejects invalid items, and a failed save
+ * must show in the form instead of leaving the modal silently stuck open.
+ */
+async function trySave(
+  save: () => Promise<void>,
+  setSaving: (v: boolean) => void,
+  setError: (msg: string | null) => void
+): Promise<void> {
+  setSaving(true)
+  setError(null)
+  try {
+    await save()
+  } catch (err) {
+    setError(err instanceof Error ? err.message : String(err))
+  } finally {
+    setSaving(false)
+  }
+}
+
 // ---- Snippet editor ----
 
 interface SnippetEditorProps {
@@ -20,24 +40,29 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
   const [description, setDescription] = useState(initial?.description ?? '')
   const [command, setCommand] = useState(initial?.command ?? '')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const detectedKeys = extractPlaceholderKeys(command)
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    setSaving(true)
-    try {
-      await onSave({
-        id: initial?.id ?? '',
-        name: name.trim(),
-        folder: folder.trim() || undefined,
-        description: description.trim() || undefined,
-        command,
-        placeholders: detectedKeys.map((k) => ({ key: k }))
-      })
-    } finally {
-      setSaving(false)
+    if (!name.trim()) {
+      setError('Name is required')
+      return
     }
+    await trySave(
+      () =>
+        onSave({
+          id: initial?.id ?? '',
+          name: name.trim(),
+          folder: folder.trim() || undefined,
+          description: description.trim() || undefined,
+          command,
+          placeholders: detectedKeys.map((k) => ({ key: k }))
+        }),
+      setSaving,
+      setError
+    )
   }
 
   return (
@@ -72,6 +97,7 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
           {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
         </div>
       )}
+      {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn-primary" disabled={saving}>
@@ -105,6 +131,7 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
     initial?.steps.length ? initial.steps : [emptyStep()]
   )
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const allCommands = steps.map((s) => s.command ?? '').join(' ')
   const detectedKeys = extractPlaceholderKeys(allCommands)
@@ -130,19 +157,23 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    setSaving(true)
-    try {
-      await onSave({
-        id: initial?.id ?? '',
-        name: name.trim(),
-        folder: folder.trim() || undefined,
-        description: description.trim() || undefined,
-        placeholders: detectedKeys.map((k) => ({ key: k })),
-        steps
-      })
-    } finally {
-      setSaving(false)
+    if (!name.trim()) {
+      setError('Name is required')
+      return
     }
+    await trySave(
+      () =>
+        onSave({
+          id: initial?.id ?? '',
+          name: name.trim(),
+          folder: folder.trim() || undefined,
+          description: description.trim() || undefined,
+          placeholders: detectedKeys.map((k) => ({ key: k })),
+          steps
+        }),
+      setSaving,
+      setError
+    )
   }
 
   return (
@@ -205,6 +236,7 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
           {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
         </div>
       )}
+      {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
@@ -227,15 +259,30 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
   const [folder, setFolder] = useState(initial?.folder ?? '')
   const [host, setHost] = useState(initial?.host ?? '')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    setSaving(true)
-    try {
-      await onSave({ id: initial?.id ?? '', name: name.trim(), folder: folder.trim() || undefined, host: host.trim() })
-    } finally {
-      setSaving(false)
+    if (!name.trim() || !host.trim()) {
+      setError(!name.trim() ? 'Name is required' : 'Host is required')
+      return
     }
+    // ssh would parse a leading-dash host as an option; main rejects it too.
+    if (host.trim().startsWith('-')) {
+      setError('Host cannot start with "-"')
+      return
+    }
+    await trySave(
+      () =>
+        onSave({
+          id: initial?.id ?? '',
+          name: name.trim(),
+          folder: folder.trim() || undefined,
+          host: host.trim()
+        }),
+      setSaving,
+      setError
+    )
   }
 
   return (
@@ -259,6 +306,7 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
         <span className="field-hint"> — anything valid after <code>ssh </code>, e.g. user@10.0.0.5 or a ~/.ssh/config alias</span>
       </label>
       <input className="field-input code-input" value={host} onChange={(e) => setHost(e.target.value)} required placeholder="user@10.0.0.5" />
+      {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>

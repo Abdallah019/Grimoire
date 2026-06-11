@@ -10,9 +10,10 @@ export interface TerminalActions {
    * Type text into the focused terminal pane. No trailing newline is ever added —
    * the user presses Enter themselves, and multi-line text goes through the
    * paste-guard confirmation instead of running line-by-line (ADR 0002).
-   * Returns false when there is no terminal to receive the text.
+   * 'typed' = delivered to the pty; 'guarded' = confirmation dialog opened,
+   * delivery pending; 'none' = no terminal to receive the text.
    */
-  typeIntoActiveTerminal(text: string): boolean
+  typeIntoActiveTerminal(text: string): 'typed' | 'guarded' | 'none'
   /** Open a new tab whose pty runs the system `ssh` command for this connection. */
   openConnectionTab(connection: Connection): void
 }

@@ -22,10 +22,10 @@ interface TerminalPaneProps {
   onTitle(title: string): void
   /**
    * Hands App a function that types text into this pane (ADR 0002: no auto
-   * newline; multi-line text triggers the paste guard). Called with null on
-   * teardown.
+   * newline; multi-line text triggers the paste guard and reports 'guarded').
+   * Called with null on teardown.
    */
-  registerTyper(typer: ((text: string) => void) | null): void
+  registerTyper(typer: ((text: string) => 'typed' | 'guarded') | null): void
 }
 
 export default function TerminalPane(props: TerminalPaneProps): ReactElement {
@@ -132,8 +132,12 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         propsRef.current.registerTyper((text) => {
           // Multi-line text would execute line-by-line — confirm it first,
           // exactly like a paste (ADR 0002 transparency).
-          if (/[\r\n]/.test(text)) setPendingPaste(text)
-          else window.api.pty.write(ptyId, text)
+          if (/[\r\n]/.test(text)) {
+            setPendingPaste(text)
+            return 'guarded'
+          }
+          window.api.pty.write(ptyId, text)
+          return 'typed'
         })
         unsubscribers.push(
           window.api.pty.onData((id, data) => {
@@ -151,7 +155,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
             // Failed session (e.g. ssh to a bad host): keep the output on
             // screen so the error is readable; close on the next keypress.
             term.write(
-              `\r\n\x1b[31m[process exited with code ${exitCode}]\x1b[0m press Enter to close\r\n`
+              `\r\n\x1b[31m[process exited with code ${exitCode}]\x1b[0m press any key to close\r\n`
             )
             const closeOnKey = term.onData(() => {
               closeOnKey.dispose()
@@ -163,6 +167,20 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
             if (id === ptyId && title.trim()) propsRef.current.onTitle(title.trim())
           })
         )
+      })
+      .catch((err: unknown) => {
+        if (disposed) return
+        // pty:create can reject (e.g. main refused an invalid ssh host) —
+        // a blank dead pane with no explanation is not acceptable.
+        const message = err instanceof Error ? err.message : String(err)
+        term.write(
+          `\x1b[31mFailed to start session:\x1b[0m ${message}\r\npress any key to close\r\n`
+        )
+        const closeOnKey = term.onData(() => {
+          closeOnKey.dispose()
+          propsRef.current.onExited()
+        })
+        disposables.push(closeOnKey)
       })
 
     let rafId = 0
@@ -203,8 +221,10 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   }, [settings])
 
   useEffect(() => {
-    if (focused && !findOpen) termRef.current?.focus()
-  }, [focused, focusSignal, findOpen])
+    // Never steal focus back from the paste-guard dialog — keystrokes would
+    // land in the live shell behind it.
+    if (focused && !findOpen && pendingPaste === null) termRef.current?.focus()
+  }, [focused, focusSignal, findOpen, pendingPaste])
 
   const closeFind = (): void => {
     setFindOpen(false)

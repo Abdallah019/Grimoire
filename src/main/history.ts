@@ -1,9 +1,25 @@
-import { readFile, stat } from 'node:fs/promises'
+import { open, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const CAP = 500
-const MAX_FILE_BYTES = 10_000_000
+const TAIL_BYTES = 5_000_000
+
+/** Read at most the last TAIL_BYTES of a file — recent entries live at the end. */
+async function readTail(path: string): Promise<string> {
+  const size = (await stat(path)).size
+  if (size <= TAIL_BYTES) return readFile(path, 'utf8')
+  const handle = await open(path, 'r')
+  try {
+    const buffer = Buffer.alloc(TAIL_BYTES)
+    await handle.read(buffer, 0, TAIL_BYTES, size - TAIL_BYTES)
+    const text = buffer.toString('utf8')
+    // Drop the (likely partial) first line.
+    return text.slice(text.indexOf('\n') + 1)
+  } finally {
+    await handle.close()
+  }
+}
 
 const ZSH_HEADER = /^: \d+:\d+;(.*)$/
 
@@ -72,8 +88,7 @@ export async function readShellHistory(): Promise<string[]> {
   for (const { path, format } of candidates) {
     let raw: string
     try {
-      if ((await stat(path)).size > MAX_FILE_BYTES) continue
-      raw = await readFile(path, 'utf8')
+      raw = await readTail(path)
     } catch {
       continue
     }

@@ -73,15 +73,19 @@ export default function PlaceholderForm({
     for (const f of fields) values[f.key] = f.value
     const filled = fillCommand(command, values)
     // ADR 0002: typed verbatim, NO trailing newline — the user presses Enter.
-    if (!actions.typeIntoActiveTerminal(filled)) {
+    const result = actions.typeIntoActiveTerminal(filled)
+    if (result === 'none') {
       setError('No open terminal — open a tab first')
       return
     }
-    // Record only on actual delivery, so a canceled form never counts as a use.
-    await Promise.all([
-      window.api.values.recordUse(itemId, values),
-      window.api.usage.record(itemId)
-    ])
+    // Record only on actual delivery, so a canceled form (or a paste guard the
+    // user may still cancel) never counts as a use.
+    if (result === 'typed') {
+      await Promise.all([
+        window.api.values.recordUse(itemId, values),
+        window.api.usage.record(itemId)
+      ])
+    }
     onClose()
   }
 
@@ -139,8 +143,9 @@ export function runSnippet(
 ): 'typed' | 'needs-form' {
   const keys = extractPlaceholderKeys(snippet.command)
   if (keys.length === 0) {
-    // Usage counts only when text was actually delivered to a terminal.
-    if (actions.typeIntoActiveTerminal(snippet.command)) {
+    // Usage counts only when text was actually delivered — not when the paste
+    // guard opened (cancellable) and not when no terminal existed.
+    if (actions.typeIntoActiveTerminal(snippet.command) === 'typed') {
       void window.api.usage.record(snippet.id)
     }
     return 'typed'

@@ -34,10 +34,11 @@ export async function recordUse(itemId: string, used: Record<string, string>): P
     memory.last = value
     changed = true
   }
-  // Drop oldest-inserted items past the cap so the file cannot grow unbounded.
-  const ids = Object.keys(data)
-  if (ids.length > ITEM_CAP) {
-    for (const id of ids.slice(0, ids.length - ITEM_CAP)) delete data[id]
+  // Drop oldest-inserted items past the cap so the file cannot grow unbounded
+  // (never the item that was just recorded).
+  const ids = Object.keys(data).filter((id) => id !== itemId)
+  if (ids.length >= ITEM_CAP) {
+    for (const id of ids.slice(0, ids.length - ITEM_CAP + 1)) delete data[id]
     changed = true
   }
   if (changed) await store.persist(data)

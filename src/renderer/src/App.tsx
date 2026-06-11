@@ -32,7 +32,9 @@ export default function App(): ReactElement {
   const [focusSignal, setFocusSignal] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   // Per-session text injectors registered by TerminalPane once its pty exists.
-  const typersRef = useRef(new Map<string, (text: string) => void>())
+  const typersRef = useRef(new Map<string, (text: string) => 'typed' | 'guarded'>())
+  // Typer registry changes must re-render (the runbook target derives from it).
+  const [, bumpTypers] = useState(0)
   const { settings } = useSettings()
 
   useEffect(() => {
@@ -65,13 +67,15 @@ export default function App(): ReactElement {
         const typer = tab ? typersRef.current.get(tab.activeSession) : undefined
         if (!typer) {
           setNotice(`No open terminal — press ${modLabel}T to open one`)
-          return false
+          return 'none'
         }
         // ADR 0002: typed verbatim, never append a newline — the user presses
         // Enter. The pane's typer routes multi-line text through the paste guard.
-        typer(text)
-        setFocusSignal((n) => n + 1)
-        return true
+        const result = typer(text)
+        // Only refocus the terminal when text actually landed there — when the
+        // paste guard opened, focus must stay on the dialog, not the shell.
+        if (result === 'typed') setFocusSignal((n) => n + 1)
+        return result
       },
       openConnectionTab(connection) {
         dispatch({ type: 'open-connection', connection })
@@ -96,9 +100,10 @@ export default function App(): ReactElement {
       event.preventDefault()
       // With a dialog open, tab/sidebar shortcuts must not fire underneath it
       // (Cmd+W in a form would silently kill the active tab's shell). The
-      // palette is exempt for 'k' so mod+K still toggles it closed.
+      // palette is exempt for 'k' so mod+K still toggles it closed — unless a
+      // form (.modal) is layered on top of it, which Cmd+K must not unmount.
       if (!paletteOpenRef.current && document.querySelector('.modal-overlay')) return
-      if (paletteOpenRef.current && key !== 'k') return
+      if (paletteOpenRef.current && (key !== 'k' || document.querySelector('.modal'))) return
       switch (key) {
         case 'k':
           if (paletteOpenRef.current) {
@@ -213,6 +218,7 @@ export default function App(): ReactElement {
                     registerTyper={(typer) => {
                       if (typer) typersRef.current.set(session.key, typer)
                       else typersRef.current.delete(session.key)
+                      bumpTypers((n) => n + 1)
                     }}
                   />
                 ))}
