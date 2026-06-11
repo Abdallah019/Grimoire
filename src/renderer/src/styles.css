@@ -62,10 +62,11 @@ body {
 }
 
 /* Clear space for macOS traffic lights (close/minimise/maximise).
-   With hiddenInset they sit at x≈12px and span ≈68px — use 78px to add
-   a small breathing gap. */
+   trafficLightPosition { x:12, y:13 } — buttons at x=12/32/52, 12px wide, 8px gap.
+   Right edge of maximise = 52+6 = 58px; 74px gives a comfortable gap. */
 .platform-darwin .topbar {
-  padding-left: 78px;
+  height: 40px;
+  padding-left: 74px;
 }
 
 /* Interactive controls inside the drag region must opt out — otherwise

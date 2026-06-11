@@ -14,6 +14,9 @@ function createWindow(): void {
     height: 800,
     backgroundColor: '#1e1e22',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // Pin traffic lights to a known position so CSS padding can match exactly.
+    // x:12 y:13 centres the 12px buttons inside our 40px macOS topbar.
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 13 } } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
