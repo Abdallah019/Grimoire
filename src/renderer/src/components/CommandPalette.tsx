@@ -37,19 +37,26 @@ function search(query: string, lib: ReturnType<typeof useLibrary>): ResultItem[]
   const results: Array<{ item: ResultItem; score: number }> = []
 
   for (const s of lib.snippets) {
-    const sc = Math.max(score(q, s.name), q ? score(q, s.command) : -1, q ? 0 : 40)
-    if (sc >= 0)
-      results.push({ item: { key: `s-${s.id}`, label: s.name, meta: s.command, target: { kind: 'snippet', item: s } }, score: sc })
+    const sc = Math.max(score(q, s.name), q ? score(q, s.command) : -1, q ? score(q, s.folder ?? '') : -1, q ? 0 : 40)
+    if (sc >= 0) {
+      const meta = s.folder ? `${s.folder} · ${s.command}` : s.command
+      results.push({ item: { key: `s-${s.id}`, label: s.name, meta, target: { kind: 'snippet', item: s } }, score: sc })
+    }
   }
   for (const r of lib.runbooks) {
-    const sc = Math.max(score(q, r.name), q ? score(q, r.description ?? '') : -1, q ? 0 : 40)
-    if (sc >= 0)
-      results.push({ item: { key: `r-${r.id}`, label: r.name, meta: `${r.steps.length} steps`, target: { kind: 'runbook', item: r } }, score: sc })
+    const sc = Math.max(score(q, r.name), q ? score(q, r.description ?? '') : -1, q ? score(q, r.folder ?? '') : -1, q ? 0 : 40)
+    if (sc >= 0) {
+      const baseMeta = `${r.steps.length} step${r.steps.length !== 1 ? 's' : ''}`
+      const meta = r.folder ? `${r.folder} · ${baseMeta}` : baseMeta
+      results.push({ item: { key: `r-${r.id}`, label: r.name, meta, target: { kind: 'runbook', item: r } }, score: sc })
+    }
   }
   for (const c of lib.connections) {
-    const sc = Math.max(score(q, c.name), q ? score(q, c.host) : -1, q ? 0 : 40)
-    if (sc >= 0)
-      results.push({ item: { key: `c-${c.id}`, label: c.name, meta: c.host, target: { kind: 'connection', item: c } }, score: sc })
+    const sc = Math.max(score(q, c.name), q ? score(q, c.host) : -1, q ? score(q, c.folder ?? '') : -1, q ? 0 : 40)
+    if (sc >= 0) {
+      const meta = c.folder ? `${c.folder} · ${c.host}` : c.host
+      results.push({ item: { key: `c-${c.id}`, label: c.name, meta, target: { kind: 'connection', item: c } }, score: sc })
+    }
   }
 
   return results.sort((a, b) => b.score - a.score).map((r) => r.item)

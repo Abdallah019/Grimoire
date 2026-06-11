@@ -11,6 +11,7 @@ export interface Snippet {
   id: string
   name: string
   description?: string
+  folder?: string
   /** Command text with `{{key}}` placeholder slots. */
   command: string
   placeholders: Placeholder[]
@@ -30,6 +31,7 @@ export interface Runbook {
   id: string
   name: string
   description?: string
+  folder?: string
   placeholders: Placeholder[]
   steps: RunbookStep[]
 }
@@ -38,6 +40,7 @@ export interface Runbook {
 export interface Connection {
   id: string
   name: string
+  folder?: string
   /** Passed verbatim as the argument(s) to `ssh`, e.g. "user@10.0.0.5" or a ~/.ssh/config alias. */
   host: string
 }

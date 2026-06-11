@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import type { ReactElement } from 'react'
 import type { Connection, Runbook, Snippet } from '../../../shared/types'
 import type { LibrarySidebarProps } from '../contracts'
@@ -22,15 +22,52 @@ type DeleteTarget =
   | { kind: 'runbook'; id: string }
   | { kind: 'connection'; id: string }
 
+const FOLDERS_STORAGE_KEY = 'sidebar-folders-collapsed'
+
+function loadFolderCollapsed(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(FOLDERS_STORAGE_KEY)
+    if (raw) return JSON.parse(raw) as Record<string, boolean>
+  } catch {
+    // ignore
+  }
+  return {}
+}
+
+function saveFolderCollapsed(state: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // ignore
+  }
+}
+
 export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySidebarProps): ReactElement {
   const lib = useLibrary()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [foldersCollapsed, setFoldersCollapsed] = useState<Record<string, boolean>>(loadFolderCollapsed)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
   const [confirming, setConfirming] = useState<DeleteTarget | null>(null)
 
+  // Sync foldersCollapsed to localStorage whenever it changes
+  useEffect(() => {
+    saveFolderCollapsed(foldersCollapsed)
+  }, [foldersCollapsed])
+
   const toggle = (section: string): void =>
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }))
+
+  const toggleFolder = (sectionKind: string, folderName: string): void => {
+    const key = `${sectionKind}/${folderName}`
+    setFoldersCollapsed((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const isFolderCollapsed = (sectionKind: string, folderName: string): boolean => {
+    const key = `${sectionKind}/${folderName}`
+    // Default: expanded (false)
+    return foldersCollapsed[key] ?? false
+  }
 
   const pickSnippet = (snippet: Snippet): void => {
     const result = runSnippet(snippet, actions)
@@ -43,6 +80,19 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     else await lib.removeConnection(target.id)
     setConfirming(null)
   }
+
+  // Derive folder suggestions for each kind (sorted, unique, non-empty)
+  const snippetFolderSuggestions = Array.from(
+    new Set(lib.snippets.map((s) => s.folder).filter((f): f is string => !!f))
+  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+
+  const runbookFolderSuggestions = Array.from(
+    new Set(lib.runbooks.map((r) => r.folder).filter((f): f is string => !!f))
+  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+
+  const connectionFolderSuggestions = Array.from(
+    new Set(lib.connections.map((c) => c.folder).filter((f): f is string => !!f))
+  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
 
   return (
     <div className="library-sidebar">
@@ -57,24 +107,30 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         {lib.snippets.length === 0 ? (
           <div className="section-empty">No snippets yet — add one to save a command.</div>
         ) : (
-          lib.snippets.map((s) => (
-            <div key={s.id} className="library-item" onClick={() => pickSnippet(s)}>
-              <div className="item-name">{s.name}</div>
-              <div className="item-meta code">{s.command}</div>
-              <div className="item-actions">
-                <button
-                  className="icon-button item-btn"
-                  title="Edit"
-                  onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'snippet', item: s }) }}
-                >✏︎</button>
-                <button
-                  className="icon-button item-btn danger"
-                  title="Delete"
-                  onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'snippet', id: s.id }) }}
-                >🗑</button>
+          <GroupedItems
+            sectionKind="snippets"
+            items={lib.snippets}
+            isFolderCollapsed={isFolderCollapsed}
+            onToggleFolder={toggleFolder}
+            renderItem={(s) => (
+              <div key={s.id} className="library-item" onClick={() => pickSnippet(s)}>
+                <div className="item-name">{s.name}</div>
+                <div className="item-meta code">{s.command}</div>
+                <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Edit"
+                    onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'snippet', item: s }) }}
+                  >✏︎</button>
+                  <button
+                    className="icon-button item-btn danger"
+                    title="Delete"
+                    onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'snippet', id: s.id }) }}
+                  >🗑</button>
+                </div>
               </div>
-            </div>
-          ))
+            )}
+          />
         )}
       </Section>
 
@@ -89,24 +145,30 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         {lib.runbooks.length === 0 ? (
           <div className="section-empty">No runbooks yet — add one to guide a procedure.</div>
         ) : (
-          lib.runbooks.map((r) => (
-            <div key={r.id} className="library-item" onClick={() => onStartRunbook(r)}>
-              <div className="item-name">{r.name}</div>
-              <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
-              <div className="item-actions">
-                <button
-                  className="icon-button item-btn"
-                  title="Edit"
-                  onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'runbook', item: r }) }}
-                >✏︎</button>
-                <button
-                  className="icon-button item-btn danger"
-                  title="Delete"
-                  onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'runbook', id: r.id }) }}
-                >🗑</button>
+          <GroupedItems
+            sectionKind="runbooks"
+            items={lib.runbooks}
+            isFolderCollapsed={isFolderCollapsed}
+            onToggleFolder={toggleFolder}
+            renderItem={(r) => (
+              <div key={r.id} className="library-item" onClick={() => onStartRunbook(r)}>
+                <div className="item-name">{r.name}</div>
+                <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
+                <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Edit"
+                    onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'runbook', item: r }) }}
+                  >✏︎</button>
+                  <button
+                    className="icon-button item-btn danger"
+                    title="Delete"
+                    onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'runbook', id: r.id }) }}
+                  >🗑</button>
+                </div>
               </div>
-            </div>
-          ))
+            )}
+          />
         )}
       </Section>
 
@@ -121,24 +183,30 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         {lib.connections.length === 0 ? (
           <div className="section-empty">No connections — add one to save a server.</div>
         ) : (
-          lib.connections.map((c) => (
-            <div key={c.id} className="library-item" onClick={() => actions.openConnectionTab(c)}>
-              <div className="item-name">{c.name}</div>
-              <div className="item-meta code">{c.host}</div>
-              <div className="item-actions">
-                <button
-                  className="icon-button item-btn"
-                  title="Edit"
-                  onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'connection', item: c }) }}
-                >✏︎</button>
-                <button
-                  className="icon-button item-btn danger"
-                  title="Delete"
-                  onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'connection', id: c.id }) }}
-                >🗑</button>
+          <GroupedItems
+            sectionKind="connections"
+            items={lib.connections}
+            isFolderCollapsed={isFolderCollapsed}
+            onToggleFolder={toggleFolder}
+            renderItem={(c) => (
+              <div key={c.id} className="library-item" onClick={() => actions.openConnectionTab(c)}>
+                <div className="item-name">{c.name}</div>
+                <div className="item-meta code">{c.host}</div>
+                <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Edit"
+                    onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'connection', item: c }) }}
+                  >✏︎</button>
+                  <button
+                    className="icon-button item-btn danger"
+                    title="Delete"
+                    onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'connection', id: c.id }) }}
+                  >🗑</button>
+                </div>
               </div>
-            </div>
-          ))
+            )}
+          />
         )}
       </Section>
 
@@ -157,6 +225,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         <ItemEditorModal onCancel={() => setEditing(null)}>
           <SnippetEditor
             initial={editing.item}
+            folderSuggestions={snippetFolderSuggestions}
             onSave={async (item) => { await lib.saveSnippet(item); setEditing(null) }}
             onCancel={() => setEditing(null)}
           />
@@ -166,6 +235,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         <ItemEditorModal onCancel={() => setEditing(null)}>
           <RunbookEditor
             initial={editing.item}
+            folderSuggestions={runbookFolderSuggestions}
             onSave={async (item) => { await lib.saveRunbook(item); setEditing(null) }}
             onCancel={() => setEditing(null)}
           />
@@ -175,6 +245,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         <ItemEditorModal onCancel={() => setEditing(null)}>
           <ConnectionEditor
             initial={editing.item}
+            folderSuggestions={connectionFolderSuggestions}
             onSave={async (item) => { await lib.saveConnection(item); setEditing(null) }}
             onCancel={() => setEditing(null)}
           />
@@ -194,6 +265,80 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         </div>
       )}
     </div>
+  )
+}
+
+// ---- Grouped items renderer ----
+
+interface HasFolder {
+  folder?: string
+  id: string
+  name: string
+}
+
+interface GroupedItemsProps<T extends HasFolder> {
+  sectionKind: string
+  items: T[]
+  isFolderCollapsed(sectionKind: string, folderName: string): boolean
+  onToggleFolder(sectionKind: string, folderName: string): void
+  renderItem(item: T): ReactElement
+}
+
+function GroupedItems<T extends HasFolder>({
+  sectionKind,
+  items,
+  isFolderCollapsed,
+  onToggleFolder,
+  renderItem
+}: GroupedItemsProps<T>): ReactElement {
+  // Split into foldered and loose
+  const folderMap = new Map<string, T[]>()
+  const loose: T[] = []
+
+  for (const item of items) {
+    if (item.folder) {
+      const existing = folderMap.get(item.folder) ?? []
+      existing.push(item)
+      folderMap.set(item.folder, existing)
+    } else {
+      loose.push(item)
+    }
+  }
+
+  // Sort folders alphabetically, case-insensitive
+  const sortedFolders = Array.from(folderMap.keys()).sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base' })
+  )
+
+  // Sort items within each folder and loose items by name
+  const sortByName = (a: HasFolder, b: HasFolder): number =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+
+  return (
+    <>
+      {sortedFolders.map((folderName) => {
+        const folderItems = (folderMap.get(folderName) ?? []).slice().sort(sortByName)
+        const isCollapsed = isFolderCollapsed(sectionKind, folderName)
+        return (
+          <div key={folderName} className="folder-group">
+            <button
+              className="folder-row"
+              onClick={() => onToggleFolder(sectionKind, folderName)}
+            >
+              <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
+              <span className="folder-name">{folderName}</span>
+              <span className="section-count">{folderItems.length}</span>
+            </button>
+            {!isCollapsed && (
+              <div className="folder-items">
+                {folderItems.map((item) => renderItem(item))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {loose.slice().sort(sortByName).map((item) => renderItem(item))}
+    </>
   )
 }
 

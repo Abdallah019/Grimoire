@@ -8,12 +8,14 @@ import '../library.css'
 
 interface SnippetEditorProps {
   initial?: Snippet
+  folderSuggestions: string[]
   onSave(item: Snippet): Promise<void>
   onCancel(): void
 }
 
-export function SnippetEditor({ initial, onSave, onCancel }: SnippetEditorProps): ReactElement {
+export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: SnippetEditorProps): ReactElement {
   const [name, setName] = useState(initial?.name ?? '')
+  const [folder, setFolder] = useState(initial?.folder ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [command, setCommand] = useState(initial?.command ?? '')
   const [saving, setSaving] = useState(false)
@@ -27,6 +29,7 @@ export function SnippetEditor({ initial, onSave, onCancel }: SnippetEditorProps)
       await onSave({
         id: initial?.id ?? '',
         name: name.trim(),
+        folder: folder.trim() || undefined,
         description: description.trim() || undefined,
         command,
         placeholders: detectedKeys.map((k) => ({ key: k }))
@@ -41,6 +44,17 @@ export function SnippetEditor({ initial, onSave, onCancel }: SnippetEditorProps)
       <h3 className="editor-title">{initial ? 'Edit snippet' : 'New snippet'}</h3>
       <label className="field-label">Name <span className="required">*</span></label>
       <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">Folder</label>
+      <input
+        className="field-input"
+        list="snippet-folders"
+        value={folder}
+        onChange={(e) => setFolder(e.target.value)}
+        placeholder="Optional — type or pick an existing folder"
+      />
+      <datalist id="snippet-folders">
+        {folderSuggestions.map((f) => <option key={f} value={f} />)}
+      </datalist>
       <label className="field-label">Description</label>
       <input className="field-input" value={description} onChange={(e) => setDescription(e.target.value)} />
       <label className="field-label">Command <span className="required">*</span></label>
@@ -71,6 +85,7 @@ export function SnippetEditor({ initial, onSave, onCancel }: SnippetEditorProps)
 
 interface RunbookEditorProps {
   initial?: Runbook
+  folderSuggestions: string[]
   onSave(item: Runbook): Promise<void>
   onCancel(): void
 }
@@ -81,8 +96,9 @@ function emptyStep(): RunbookStep {
   return { id: uid(), title: '' }
 }
 
-export function RunbookEditor({ initial, onSave, onCancel }: RunbookEditorProps): ReactElement {
+export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: RunbookEditorProps): ReactElement {
   const [name, setName] = useState(initial?.name ?? '')
+  const [folder, setFolder] = useState(initial?.folder ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [steps, setSteps] = useState<RunbookStep[]>(() =>
     initial?.steps.length ? initial.steps : [emptyStep()]
@@ -118,6 +134,7 @@ export function RunbookEditor({ initial, onSave, onCancel }: RunbookEditorProps)
       await onSave({
         id: initial?.id ?? '',
         name: name.trim(),
+        folder: folder.trim() || undefined,
         description: description.trim() || undefined,
         placeholders: detectedKeys.map((k) => ({ key: k })),
         steps
@@ -132,6 +149,17 @@ export function RunbookEditor({ initial, onSave, onCancel }: RunbookEditorProps)
       <h3 className="editor-title">{initial ? 'Edit runbook' : 'New runbook'}</h3>
       <label className="field-label">Name <span className="required">*</span></label>
       <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">Folder</label>
+      <input
+        className="field-input"
+        list="runbook-folders"
+        value={folder}
+        onChange={(e) => setFolder(e.target.value)}
+        placeholder="Optional — type or pick an existing folder"
+      />
+      <datalist id="runbook-folders">
+        {folderSuggestions.map((f) => <option key={f} value={f} />)}
+      </datalist>
       <label className="field-label">Description</label>
       <input className="field-input" value={description} onChange={(e) => setDescription(e.target.value)} />
 
@@ -188,12 +216,14 @@ export function RunbookEditor({ initial, onSave, onCancel }: RunbookEditorProps)
 
 interface ConnectionEditorProps {
   initial?: Connection
+  folderSuggestions: string[]
   onSave(item: Connection): Promise<void>
   onCancel(): void
 }
 
-export function ConnectionEditor({ initial, onSave, onCancel }: ConnectionEditorProps): ReactElement {
+export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel }: ConnectionEditorProps): ReactElement {
   const [name, setName] = useState(initial?.name ?? '')
+  const [folder, setFolder] = useState(initial?.folder ?? '')
   const [host, setHost] = useState(initial?.host ?? '')
   const [saving, setSaving] = useState(false)
 
@@ -201,7 +231,7 @@ export function ConnectionEditor({ initial, onSave, onCancel }: ConnectionEditor
     event.preventDefault()
     setSaving(true)
     try {
-      await onSave({ id: initial?.id ?? '', name: name.trim(), host: host.trim() })
+      await onSave({ id: initial?.id ?? '', name: name.trim(), folder: folder.trim() || undefined, host: host.trim() })
     } finally {
       setSaving(false)
     }
@@ -212,6 +242,17 @@ export function ConnectionEditor({ initial, onSave, onCancel }: ConnectionEditor
       <h3 className="editor-title">{initial ? 'Edit connection' : 'New connection'}</h3>
       <label className="field-label">Name <span className="required">*</span></label>
       <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">Folder</label>
+      <input
+        className="field-input"
+        list="connection-folders"
+        value={folder}
+        onChange={(e) => setFolder(e.target.value)}
+        placeholder="Optional — type or pick an existing folder"
+      />
+      <datalist id="connection-folders">
+        {folderSuggestions.map((f) => <option key={f} value={f} />)}
+      </datalist>
       <label className="field-label">
         Host <span className="required">*</span>
         <span className="field-hint"> — anything valid after <code>ssh </code>, e.g. user@10.0.0.5 or a ~/.ssh/config alias</span>

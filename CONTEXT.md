@@ -27,3 +27,7 @@ _Avoid_: server profile, session
 
 **Library**:
 The local collection of snippets, runbooks, and connections, stored as portable files.
+
+**Folder**:
+An optional named group that organizes library items within their section.
+_Avoid_: category, tag, group

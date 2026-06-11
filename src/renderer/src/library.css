@@ -359,6 +359,36 @@
 .item-btn { width: 22px; height: 22px; font-size: 11px; }
 .item-btn.danger:hover { color: #f7768e; }
 
+/* ---- Folder rows ---- */
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0 8px;
+  height: 28px;
+  background: none;
+  border: none;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.folder-row:hover { background: var(--bg); }
+
+.folder-name {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-items .library-item { padding-left: 24px; }
+
 /* ---- Editors ---- */
 
 .editor-form {
