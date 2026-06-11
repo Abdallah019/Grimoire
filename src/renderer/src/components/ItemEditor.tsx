@@ -1,0 +1,243 @@
+import { useState } from 'react'
+import type { ChangeEvent, FormEvent, ReactElement } from 'react'
+import type { Connection, Runbook, RunbookStep, Snippet } from '../../../shared/types'
+import { extractPlaceholderKeys } from '../../../shared/types'
+import '../library.css'
+
+// ---- Snippet editor ----
+
+interface SnippetEditorProps {
+  initial?: Snippet
+  onSave(item: Snippet): Promise<void>
+  onCancel(): void
+}
+
+export function SnippetEditor({ initial, onSave, onCancel }: SnippetEditorProps): ReactElement {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [command, setCommand] = useState(initial?.command ?? '')
+  const [saving, setSaving] = useState(false)
+
+  const detectedKeys = extractPlaceholderKeys(command)
+
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      await onSave({
+        id: initial?.id ?? '',
+        name: name.trim(),
+        description: description.trim() || undefined,
+        command,
+        placeholders: detectedKeys.map((k) => ({ key: k }))
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="editor-form">
+      <h3 className="editor-title">{initial ? 'Edit snippet' : 'New snippet'}</h3>
+      <label className="field-label">Name <span className="required">*</span></label>
+      <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">Description</label>
+      <input className="field-input" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <label className="field-label">Command <span className="required">*</span></label>
+      <textarea
+        className="field-input code-input"
+        value={command}
+        onChange={(e) => setCommand(e.target.value)}
+        rows={3}
+        required
+        placeholder="npx some-tool --name {{name}} --id {{id}}"
+      />
+      {detectedKeys.length > 0 && (
+        <div className="placeholder-chips">
+          {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
+        </div>
+      )}
+      <div className="form-actions">
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn-primary" disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+// ---- Runbook editor ----
+
+interface RunbookEditorProps {
+  initial?: Runbook
+  onSave(item: Runbook): Promise<void>
+  onCancel(): void
+}
+
+function uid(): string { return crypto.randomUUID() }
+
+function emptyStep(): RunbookStep {
+  return { id: uid(), title: '' }
+}
+
+export function RunbookEditor({ initial, onSave, onCancel }: RunbookEditorProps): ReactElement {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [steps, setSteps] = useState<RunbookStep[]>(() =>
+    initial?.steps.length ? initial.steps : [emptyStep()]
+  )
+  const [saving, setSaving] = useState(false)
+
+  const allCommands = steps.map((s) => s.command ?? '').join(' ')
+  const detectedKeys = extractPlaceholderKeys(allCommands)
+
+  const updateStep = (id: string, patch: Partial<RunbookStep>): void =>
+    setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+
+  const addStep = (): void => setSteps((prev) => [...prev, emptyStep()])
+
+  const removeStep = (id: string): void =>
+    setSteps((prev) => prev.length > 1 ? prev.filter((s) => s.id !== id) : prev)
+
+  const moveStep = (id: string, dir: -1 | 1): void => {
+    setSteps((prev) => {
+      const idx = prev.findIndex((s) => s.id === id)
+      const next = idx + dir
+      if (next < 0 || next >= prev.length) return prev
+      const arr = [...prev]
+      ;[arr[idx], arr[next]] = [arr[next], arr[idx]]
+      return arr
+    })
+  }
+
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      await onSave({
+        id: initial?.id ?? '',
+        name: name.trim(),
+        description: description.trim() || undefined,
+        placeholders: detectedKeys.map((k) => ({ key: k })),
+        steps
+      })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="editor-form">
+      <h3 className="editor-title">{initial ? 'Edit runbook' : 'New runbook'}</h3>
+      <label className="field-label">Name <span className="required">*</span></label>
+      <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">Description</label>
+      <input className="field-input" value={description} onChange={(e) => setDescription(e.target.value)} />
+
+      <div className="steps-header">
+        <span className="field-label" style={{ margin: 0 }}>Steps</span>
+        <button type="button" className="btn-ghost btn-sm" onClick={addStep}>+ Add step</button>
+      </div>
+      {steps.map((step, idx) => (
+        <div key={step.id} className="step-card">
+          <div className="step-row">
+            <span className="step-num">{idx + 1}</span>
+            <input
+              className="field-input flex-1"
+              placeholder="Step title"
+              value={step.title}
+              onChange={(e) => updateStep(step.id, { title: e.target.value })}
+              required
+            />
+            <button type="button" className="icon-button" title="Move up" onClick={() => moveStep(step.id, -1)} disabled={idx === 0}>↑</button>
+            <button type="button" className="icon-button" title="Move down" onClick={() => moveStep(step.id, 1)} disabled={idx === steps.length - 1}>↓</button>
+            <button type="button" className="icon-button" title="Remove" onClick={() => removeStep(step.id)} disabled={steps.length === 1}>×</button>
+          </div>
+          <input
+            className="field-input code-input"
+            placeholder="Command (optional — leave blank for note-only step)"
+            value={step.command ?? ''}
+            onChange={(e: ChangeEvent<HTMLInputElement>) =>
+              updateStep(step.id, { command: e.target.value || undefined })}
+          />
+          <textarea
+            className="field-input"
+            placeholder="Notes (optional)"
+            value={step.note ?? ''}
+            rows={2}
+            onChange={(e) => updateStep(step.id, { note: e.target.value || undefined })}
+          />
+        </div>
+      ))}
+      {detectedKeys.length > 0 && (
+        <div className="placeholder-chips" style={{ marginTop: 4 }}>
+          <span style={{ color: 'var(--fg-dim)', fontSize: 11 }}>Placeholders: </span>
+          {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
+        </div>
+      )}
+      <div className="form-actions">
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
+// ---- Connection editor ----
+
+interface ConnectionEditorProps {
+  initial?: Connection
+  onSave(item: Connection): Promise<void>
+  onCancel(): void
+}
+
+export function ConnectionEditor({ initial, onSave, onCancel }: ConnectionEditorProps): ReactElement {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [host, setHost] = useState(initial?.host ?? '')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      await onSave({ id: initial?.id ?? '', name: name.trim(), host: host.trim() })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="editor-form">
+      <h3 className="editor-title">{initial ? 'Edit connection' : 'New connection'}</h3>
+      <label className="field-label">Name <span className="required">*</span></label>
+      <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      <label className="field-label">
+        Host <span className="required">*</span>
+        <span className="field-hint"> — anything valid after <code>ssh </code>, e.g. user@10.0.0.5 or a ~/.ssh/config alias</span>
+      </label>
+      <input className="field-input code-input" value={host} onChange={(e) => setHost(e.target.value)} required placeholder="user@10.0.0.5" />
+      <div className="form-actions">
+        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
+// ---- Generic modal wrapper for any editor ----
+
+interface ItemEditorModalProps {
+  children: React.ReactNode
+  onCancel(): void
+}
+
+export function ItemEditorModal({ children, onCancel }: ItemEditorModalProps): ReactElement {
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  )
+}

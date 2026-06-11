@@ -1,0 +1,48 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { IpcRendererEvent } from 'electron'
+import { IPC } from '../shared/ipc'
+import type { RendererApi } from './api'
+
+// Sandbox-safe: only 'electron' plus bundled shared code; no other Node APIs.
+
+function subscribe<Args extends unknown[]>(
+  channel: string,
+  listener: (...args: Args) => void
+): () => void {
+  const wrapped = (_event: IpcRendererEvent, ...args: unknown[]): void => {
+    listener(...(args as Args))
+  }
+  ipcRenderer.on(channel, wrapped)
+  return () => {
+    ipcRenderer.removeListener(channel, wrapped)
+  }
+}
+
+const api: RendererApi = {
+  platform: process.platform,
+  pty: {
+    create: (opts) => ipcRenderer.invoke(IPC.PtyCreate, opts),
+    write: (id, data) => {
+      ipcRenderer.send(IPC.PtyWrite, id, data)
+    },
+    resize: (id, cols, rows) => {
+      ipcRenderer.send(IPC.PtyResize, id, cols, rows)
+    },
+    kill: (id) => {
+      ipcRenderer.send(IPC.PtyKill, id)
+    },
+    onData: (listener) => subscribe<[string, string]>(IPC.PtyData, listener),
+    onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener)
+  },
+  library: {
+    list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),
+    save: (kind, item) => ipcRenderer.invoke(IPC.LibrarySave, kind, item),
+    remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id)
+  },
+  values: {
+    get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),
+    recordUse: (itemId, used) => ipcRenderer.invoke(IPC.ValuesRecordUse, itemId, used)
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

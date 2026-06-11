@@ -1,3 +1,4 @@
+export type { Connection, Runbook } from '../../shared/types'
 import type { Connection, Runbook } from '../../shared/types'
 
 /**

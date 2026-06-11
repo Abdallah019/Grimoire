@@ -1,0 +1,64 @@
+import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
+import * as pty from 'node-pty'
+import type { WebContents } from 'electron'
+import { IPC } from '../shared/ipc'
+import type { PtyCreateOptions } from '../shared/types'
+
+function defaultShell(): string {
+  if (process.platform === 'win32') return 'powershell.exe'
+  return process.env.SHELL || '/bin/bash'
+}
+
+export class PtyManager {
+  private readonly ptys = new Map<string, pty.IPty>()
+
+  create(opts: PtyCreateOptions, sender: WebContents): string {
+    // ADR 0002: connections run the system `ssh` binary; no SSH library, no credentials.
+    const file = opts.sshHost ? 'ssh' : defaultShell()
+    const args = opts.sshHost ? [opts.sshHost] : []
+    const proc = pty.spawn(file, args, {
+      name: 'xterm-256color',
+      cols: opts.cols,
+      rows: opts.rows,
+      cwd: homedir(),
+      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+    })
+    const id = randomUUID()
+    this.ptys.set(id, proc)
+
+    proc.onData((data) => {
+      if (!sender.isDestroyed()) sender.send(IPC.PtyData, id, data)
+    })
+    proc.onExit(({ exitCode }) => {
+      this.ptys.delete(id)
+      if (!sender.isDestroyed()) sender.send(IPC.PtyExit, id, exitCode)
+    })
+    return id
+  }
+
+  write(id: string, data: string): void {
+    this.ptys.get(id)?.write(data)
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    // node-pty throws on non-positive dimensions (can occur mid-layout in the renderer).
+    if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols <= 0 || rows <= 0) return
+    this.ptys.get(id)?.resize(cols, rows)
+  }
+
+  kill(id: string): void {
+    const proc = this.ptys.get(id)
+    if (!proc) return
+    this.ptys.delete(id)
+    try {
+      proc.kill()
+    } catch {
+      // process may already be gone
+    }
+  }
+
+  killAll(): void {
+    for (const id of [...this.ptys.keys()]) this.kill(id)
+  }
+}

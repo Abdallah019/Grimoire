@@ -1,0 +1,151 @@
+import { useState } from 'react'
+import type { ReactElement } from 'react'
+import type { RunbookPanelProps } from '../contracts'
+import { extractPlaceholderKeys, fillCommand } from '../../../shared/types'
+import '../library.css'
+
+type StepStatus = 'pending' | 'current' | 'done'
+
+export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanelProps): ReactElement {
+  const allCommands = runbook.steps.map((s) => s.command ?? '').join(' ')
+  const keys = extractPlaceholderKeys(allCommands)
+
+  // Phase 1: fill placeholders before starting.
+  const [filled, setFilled] = useState<Record<string, string> | null>(keys.length === 0 ? {} : null)
+  const [fillValues, setFillValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(keys.map((k) => [k, '']))
+  )
+
+  const [currentIdx, setCurrentIdx] = useState(0)
+  const [statuses, setStatuses] = useState<StepStatus[]>(() =>
+    runbook.steps.map((_, i) => (i === 0 ? 'current' : 'pending'))
+  )
+
+  const total = runbook.steps.length
+  const doneCount = statuses.filter((s) => s === 'done').length
+  const finished = doneCount === total
+
+  const startChecklist = async (): Promise<void> => {
+    await window.api.values.recordUse(runbook.id, fillValues)
+    setFilled(fillValues)
+  }
+
+  const typeStep = (idx: number): void => {
+    const step = runbook.steps[idx]
+    if (!step?.command || !filled) return
+    const cmd = fillCommand(step.command, filled)
+    // ADR 0002: type verbatim, NO newline — user presses Enter.
+    actions.typeIntoActiveTerminal(cmd)
+  }
+
+  const advanceStep = (idx: number): void => {
+    setStatuses((prev) => {
+      const next = [...prev]
+      next[idx] = 'done'
+      if (idx + 1 < total) next[idx + 1] = 'current'
+      return next
+    })
+    setCurrentIdx(idx + 1)
+  }
+
+  const handleClose = (): void => {
+    if (finished || doneCount === 0) {
+      onClose()
+      return
+    }
+    if (window.confirm(`Close runbook "${runbook.name}"? You're on step ${doneCount + 1} of ${total}.`)) {
+      onClose()
+    }
+  }
+
+  // ---- Fill-once form ----
+  if (filled === null) {
+    return (
+      <div className="runbook-panel">
+        <div className="runbook-header">
+          <span className="runbook-title">{runbook.name}</span>
+          <button className="icon-button" onClick={onClose}>×</button>
+        </div>
+        <p className="runbook-desc">Fill placeholders once — they apply to every step.</p>
+        <form
+          className="placeholder-form"
+          onSubmit={(e) => { e.preventDefault(); void startChecklist() }}
+        >
+          {keys.map((k) => (
+            <div key={k} className="field-row">
+              <label className="field-label" htmlFor={`rb-ph-${k}`}>{k}</label>
+              <input
+                id={`rb-ph-${k}`}
+                className="field-input"
+                value={fillValues[k] ?? ''}
+                onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
+                autoFocus={keys[0] === k}
+              />
+            </div>
+          ))}
+          <div className="form-actions">
+            <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn-primary">Start</button>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
+  // ---- Checklist ----
+  return (
+    <div className="runbook-panel">
+      <div className="runbook-header">
+        <span className="runbook-title">{runbook.name}</span>
+        <button className="icon-button" onClick={handleClose}>×</button>
+      </div>
+
+      <div className="steps-list">
+        {runbook.steps.map((step, idx) => {
+          const status = statuses[idx]
+          const isCurrent = status === 'current'
+          const isDone = status === 'done'
+          const filledCmd = step.command && filled ? fillCommand(step.command, filled) : undefined
+
+          return (
+            <div key={step.id} className={`step-item step-${status}`}>
+              <div className="step-indicator">
+                {isDone ? '✓' : isCurrent ? '▶' : String(idx + 1)}
+              </div>
+              <div className="step-body">
+                <div className="step-title">{step.title}</div>
+                {isCurrent && step.note && (
+                  <div className="step-note">{step.note}</div>
+                )}
+                {isCurrent && filledCmd && (
+                  <pre className="step-command">{filledCmd}</pre>
+                )}
+                {isCurrent && (
+                  <div className="step-buttons">
+                    {filledCmd && (
+                      <button className="btn-ghost btn-sm" onClick={() => typeStep(idx)}>
+                        Type command
+                      </button>
+                    )}
+                    <button className="btn-primary btn-sm" onClick={() => advanceStep(idx)}>
+                      {idx < total - 1 ? 'Done, next ›' : 'Done ✓'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="runbook-footer">
+        {finished ? (
+          <span className="footer-done">All steps done ✓</span>
+        ) : (
+          <span className="footer-progress">Step {Math.min(currentIdx + 1, total)} of {total}</span>
+        )}
+        <button className="btn-ghost btn-sm" onClick={handleClose}>Close</button>
+      </div>
+    </div>
+  )
+}
