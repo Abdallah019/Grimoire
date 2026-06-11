@@ -57,6 +57,23 @@ body {
   border-bottom: 1px solid var(--border);
   flex: none;
   user-select: none;
+  /* Allow dragging the window by the empty topbar area. */
+  -webkit-app-region: drag;
+}
+
+/* Clear space for macOS traffic lights (close/minimise/maximise).
+   With hiddenInset they sit at x≈12px and span ≈68px — use 78px to add
+   a small breathing gap. */
+.platform-darwin .topbar {
+  padding-left: 78px;
+}
+
+/* Interactive controls inside the drag region must opt out — otherwise
+   clicks on them are swallowed by the window-drag handler. */
+.topbar .icon-button,
+.topbar .tabs,
+.topbar .tab {
+  -webkit-app-region: no-drag;
 }
 
 .icon-button {
