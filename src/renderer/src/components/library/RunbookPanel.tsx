@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import type { RunbookPanelProps } from '../contracts'
-import { extractPlaceholderKeys, fillCommand } from '../../../shared/types'
-import type { ItemValues } from '../../../shared/types'
-import '../library.css'
+import type { RunbookPanelProps } from '../../contracts'
+import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
+import type { ItemValues } from '../../../../shared/types'
+import '../../library.css'
 
 type StepStatus = 'pending' | 'current' | 'done'
 
-export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanelProps): ReactElement {
+export default function RunbookPanel({
+  runbook,
+  actions,
+  target,
+  onClose
+}: RunbookPanelProps): ReactElement {
   const allCommands = runbook.steps.map((s) => s.command ?? '').join(' ')
   const keys = extractPlaceholderKeys(allCommands)
 
@@ -49,8 +54,16 @@ export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanel
   const doneCount = statuses.filter((s) => s === 'done').length
   const finished = doneCount === total
 
+  // A runbook with no placeholders "starts" on mount; count that as a use.
+  useEffect(() => {
+    if (keys.length === 0) void window.api.usage.record(runbook.id)
+  }, [runbook.id])
+
   const startChecklist = async (): Promise<void> => {
-    await window.api.values.recordUse(runbook.id, fillValues)
+    await Promise.all([
+      window.api.values.recordUse(runbook.id, fillValues),
+      window.api.usage.record(runbook.id)
+    ])
     setFilled(fillValues)
   }
 
@@ -136,6 +149,11 @@ export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanel
         <span className="runbook-title">{runbook.name}</span>
         <button className="icon-button" onClick={handleClose}>×</button>
       </div>
+      {/* Commands type into whichever terminal is focused — make that visible,
+          so a closed tab can't silently retarget the runbook (ADR 0002). */}
+      <div className={`runbook-target${target ? '' : ' missing'}`}>
+        {target ? `types into: ${target}` : 'no open terminal'}
+      </div>
 
       <div className="steps-list">
         {runbook.steps.map((step, idx) => {
@@ -160,7 +178,12 @@ export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanel
                 {isCurrent && (
                   <div className="step-buttons">
                     {filledCmd && (
-                      <button className="btn-ghost btn-sm" onClick={() => typeStep(idx)}>
+                      <button
+                        className="btn-ghost btn-sm"
+                        disabled={!target}
+                        title={target ? undefined : 'No open terminal'}
+                        onClick={() => typeStep(idx)}
+                      >
                         Type command
                       </button>
                     )}

@@ -1,12 +1,9 @@
 import type {
   AppSettings,
-  Connection,
   ItemValues,
   LibraryKind,
   LibraryItemMap,
   PtyCreateOptions,
-  Runbook,
-  Snippet,
   UsageMap
 } from '../shared/types'
 
@@ -51,5 +48,3 @@ declare global {
     api: RendererApi
   }
 }
-
-export type { Snippet, Runbook, Connection }

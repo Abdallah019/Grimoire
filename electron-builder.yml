@@ -7,6 +7,15 @@ files:
 asarUnpack:
   - "**/node_modules/node-pty/**"
 publish: null
+# Hardening: the packaged binary must not double as a Node interpreter
+# or accept inspector flags (ADR 0003-adjacent: the app is a terminal,
+# its own binary must not widen the attack surface).
+electronFuses:
+  runAsNode: false
+  enableNodeCliInspectArguments: false
+  enableNodeOptionsEnvironmentVariable: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
 mac:
   category: public.app-category.developer-tools
   target:

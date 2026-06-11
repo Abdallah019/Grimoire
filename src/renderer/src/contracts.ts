@@ -8,9 +8,11 @@ import type { Connection, Runbook } from '../../shared/types'
 export interface TerminalActions {
   /**
    * Type text into the focused terminal pane. No trailing newline is ever added —
-   * the user presses Enter themselves (ADR 0002).
+   * the user presses Enter themselves, and multi-line text goes through the
+   * paste-guard confirmation instead of running line-by-line (ADR 0002).
+   * Returns false when there is no terminal to receive the text.
    */
-  typeIntoActiveTerminal(text: string): void
+  typeIntoActiveTerminal(text: string): boolean
   /** Open a new tab whose pty runs the system `ssh` command for this connection. */
   openConnectionTab(connection: Connection): void
 }
@@ -31,5 +33,7 @@ export interface LibrarySidebarProps {
 export interface RunbookPanelProps {
   runbook: Runbook
   actions: TerminalActions
+  /** Title of the terminal currently receiving typed commands; null when none. */
+  target: string | null
   onClose(): void
 }

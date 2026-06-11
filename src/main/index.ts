@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { BrowserWindow, app, ipcMain } from 'electron'
+import { BrowserWindow, Menu, app, ipcMain, session } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
 import { readShellHistory } from './history'
@@ -10,6 +11,10 @@ import * as usage from './usage'
 import * as values from './values'
 
 const ptys = new PtyManager()
+// Only webContents created by createWindow may use our IPC surface.
+const trustedSenders = new WeakSet<WebContents>()
+
+const MAX_WRITE_BYTES = 1_000_000
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -27,6 +32,7 @@ function createWindow(): void {
       nodeIntegration: false
     }
   })
+  trustedSenders.add(win.webContents)
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (!app.isPackaged && devUrl) {
@@ -36,43 +42,85 @@ function createWindow(): void {
   }
 }
 
+/** ipcMain.handle, but rejecting calls from webContents we did not create. */
+function handle(
+  channel: string,
+  fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!trustedSenders.has(event.sender)) throw new Error('Untrusted IPC sender')
+    return fn(event, ...args)
+  })
+}
+
+/** ipcMain.on with the same sender guard; untrusted or malformed events are dropped. */
+function on(channel: string, fn: (event: IpcMainEvent, ...args: unknown[]) => void): void {
+  ipcMain.on(channel, (event, ...args) => {
+    if (!trustedSenders.has(event.sender)) return
+    fn(event, ...args)
+  })
+}
+
 function registerIpc(): void {
-  ipcMain.handle(IPC.PtyCreate, (event, opts: PtyCreateOptions) => ptys.create(opts, event.sender))
-  ipcMain.on(IPC.PtyWrite, (_event, id: string, data: string) => ptys.write(id, data))
-  ipcMain.on(IPC.PtyResize, (_event, id: string, cols: number, rows: number) =>
+  handle(IPC.PtyCreate, (event, opts) => ptys.create(opts as PtyCreateOptions, event.sender))
+  on(IPC.PtyWrite, (_event, id, data) => {
+    // A malformed payload must not throw inside an ipcMain.on listener.
+    if (typeof id !== 'string' || typeof data !== 'string' || data.length > MAX_WRITE_BYTES) return
+    ptys.write(id, data)
+  })
+  on(IPC.PtyResize, (_event, id, cols, rows) => {
+    if (typeof id !== 'string' || typeof cols !== 'number' || typeof rows !== 'number') return
     ptys.resize(id, cols, rows)
-  )
-  ipcMain.on(IPC.PtyKill, (_event, id: string) => ptys.kill(id))
+  })
+  on(IPC.PtyKill, (_event, id) => {
+    if (typeof id !== 'string') return
+    ptys.kill(id)
+  })
 
-  ipcMain.handle(IPC.LibraryList, (_event, kind: LibraryKind) => library.list(kind))
-  ipcMain.handle(IPC.LibrarySave, (_event, kind: LibraryKind, item: LibraryItemMap[LibraryKind]) =>
-    library.save(kind, item)
+  handle(IPC.LibraryList, (_event, kind) => library.list(kind as LibraryKind))
+  handle(IPC.LibrarySave, (_event, kind, item) =>
+    library.save(kind as LibraryKind, item as LibraryItemMap[LibraryKind])
   )
-  ipcMain.handle(IPC.LibraryDelete, (_event, kind: LibraryKind, id: string) =>
-    library.remove(kind, id)
+  handle(IPC.LibraryDelete, (_event, kind, id) =>
+    library.remove(kind as LibraryKind, id as string)
   )
-
-  ipcMain.handle(IPC.LibraryExport, (event, kind: LibraryKind, id: string) =>
-    library.exportItem(kind, id, BrowserWindow.fromWebContents(event.sender))
+  handle(IPC.LibraryExport, (event, kind, id) =>
+    library.exportItem(kind as LibraryKind, id as string, BrowserWindow.fromWebContents(event.sender))
   )
-  ipcMain.handle(IPC.LibraryImport, (event, kind: LibraryKind) =>
-    library.importItems(kind, BrowserWindow.fromWebContents(event.sender))
-  )
-
-  ipcMain.handle(IPC.ValuesGet, (_event, itemId: string) => values.getValues(itemId))
-  ipcMain.handle(IPC.ValuesRecordUse, (_event, itemId: string, used: Record<string, string>) =>
-    values.recordUse(itemId, used)
+  handle(IPC.LibraryImport, (event, kind) =>
+    library.importItems(kind as LibraryKind, BrowserWindow.fromWebContents(event.sender))
   )
 
-  ipcMain.handle(IPC.UsageRecord, (_event, itemId: string) => usage.record(itemId))
-  ipcMain.handle(IPC.UsageGet, () => usage.getUsage())
-
-  ipcMain.handle(IPC.SettingsGet, () => settings.getSettings())
-  ipcMain.handle(IPC.SettingsSet, (_event, patch: Partial<AppSettings>) =>
-    settings.setSettings(patch)
+  handle(IPC.ValuesGet, (_event, itemId) => values.getValues(itemId as string))
+  handle(IPC.ValuesRecordUse, (_event, itemId, used) =>
+    values.recordUse(itemId as string, used as Record<string, string>)
   )
 
-  ipcMain.handle(IPC.HistoryRead, () => readShellHistory())
+  handle(IPC.UsageRecord, (_event, itemId) => usage.record(itemId as string))
+  handle(IPC.UsageGet, () => usage.getUsage())
+
+  handle(IPC.SettingsGet, () => settings.getSettings())
+  handle(IPC.SettingsSet, (_event, patch) => settings.setSettings(patch as Partial<AppSettings>))
+
+  handle(IPC.HistoryRead, () => readShellHistory())
+}
+
+/**
+ * Minimal application menu: keeps clipboard/quit working (macOS requires the
+ * roles for Cmd+C/V), drops Reload/DevTools in production, and deliberately
+ * omits the Close Window role — Cmd+W is the renderer's close-tab shortcut.
+ */
+function buildMenu(): void {
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
+    { role: 'editMenu' },
+    ...(!app.isPackaged ? [{ role: 'viewMenu' } as MenuItemConstructorOptions] : []),
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { role: 'front' }]
+    }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -82,7 +130,10 @@ if (!app.requestSingleInstanceLock()) {
     const win = BrowserWindow.getAllWindows()[0]
     if (win) {
       if (win.isMinimized()) win.restore()
+      win.show()
       win.focus()
+    } else {
+      createWindow()
     }
   })
 
@@ -93,6 +144,11 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
+    // The renderer needs no browser permissions (camera, geolocation, …) — deny all.
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+      callback(false)
+    )
+    buildMenu()
     registerIpc()
     createWindow()
     app.on('activate', () => {

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
-import type { Connection, Runbook, RunbookStep, Snippet } from '../../../shared/types'
-import { extractPlaceholderKeys } from '../../../shared/types'
-import '../library.css'
+import type { Connection, Runbook, RunbookStep, Snippet } from '../../../../shared/types'
+import { extractPlaceholderKeys } from '../../../../shared/types'
+import '../../library.css'
 
 // ---- Snippet editor ----
 

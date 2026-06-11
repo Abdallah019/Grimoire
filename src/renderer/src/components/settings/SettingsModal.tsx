@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { THEMES } from '../lib/themes'
-import { useSettings } from '../hooks/useSettings'
-import '../library.css'
+import { THEMES } from '../../lib/themes'
+import { useSettings } from '../../hooks/useSettings'
+import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
   const { settings, update } = useSettings()

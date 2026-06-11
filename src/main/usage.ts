@@ -1,45 +1,26 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { app } from 'electron'
 import type { UsageMap } from '../shared/types'
+import { createJsonStore, isSafeKey } from './jsonStore'
 
-let cache: UsageMap | null = null
-let writing: Promise<void> = Promise.resolve()
+const ENTRY_CAP = 500
 
-function filePath(): string {
-  return join(app.getPath('userData'), 'state', 'usage.json')
-}
-
-async function load(): Promise<UsageMap> {
-  if (cache) return cache
-  try {
-    cache = JSON.parse(await readFile(filePath(), 'utf8')) as UsageMap
-  } catch {
-    cache = {}
-  }
-  return cache
-}
-
-function persist(data: UsageMap): Promise<void> {
-  writing = writing
-    .catch(() => undefined)
-    .then(async () => {
-      const file = filePath()
-      await mkdir(dirname(file), { recursive: true })
-      const tmp = `${file}.tmp`
-      await writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
-      await rename(tmp, file)
-    })
-  return writing
-}
+const store = createJsonStore<UsageMap>('state/usage.json', () => ({}))
 
 export async function getUsage(): Promise<UsageMap> {
-  return load()
+  return store.load()
 }
 
 export async function record(itemId: string): Promise<void> {
-  const data = await load()
+  if (!isSafeKey(itemId)) return
+  const data = await store.load()
   const entry = data[itemId]
   data[itemId] = { count: (entry?.count ?? 0) + 1, lastUsedAt: Date.now() }
-  await persist(data)
+  // Keep only the most recently used entries so the file cannot grow unbounded.
+  const ids = Object.keys(data)
+  if (ids.length > ENTRY_CAP) {
+    ids
+      .sort((a, b) => (data[b]?.lastUsedAt ?? 0) - (data[a]?.lastUsedAt ?? 0))
+      .slice(ENTRY_CAP)
+      .forEach((id) => delete data[id])
+  }
+  await store.persist(data)
 }

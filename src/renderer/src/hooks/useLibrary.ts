@@ -5,6 +5,8 @@ interface LibraryStore {
   snippets: Snippet[]
   runbooks: Runbook[]
   connections: Connection[]
+  /** Set when the last load failed; reload() retries. */
+  error: string | null
   reload(): Promise<void>
   saveSnippet(item: Snippet): Promise<Snippet>
   saveRunbook(item: Runbook): Promise<Runbook>
@@ -17,21 +19,31 @@ interface LibraryStore {
 // Module-level subscribers so all mounted hooks share one fetch.
 type Subscriber = () => void
 const subscribers = new Set<Subscriber>()
-const state = { snippets: [] as Snippet[], runbooks: [] as Runbook[], connections: [] as Connection[] }
+const state = {
+  snippets: [] as Snippet[],
+  runbooks: [] as Runbook[],
+  connections: [] as Connection[],
+  error: null as string | null
+}
 
 function notify(): void {
   for (const sub of subscribers) sub()
 }
 
 async function reload(): Promise<void> {
-  const [snippets, runbooks, connections] = await Promise.all([
-    window.api.library.list('snippets'),
-    window.api.library.list('runbooks'),
-    window.api.library.list('connections')
-  ])
-  state.snippets = snippets
-  state.runbooks = runbooks
-  state.connections = connections
+  try {
+    const [snippets, runbooks, connections] = await Promise.all([
+      window.api.library.list('snippets'),
+      window.api.library.list('runbooks'),
+      window.api.library.list('connections')
+    ])
+    state.snippets = snippets
+    state.runbooks = runbooks
+    state.connections = connections
+    state.error = null
+  } catch (err) {
+    state.error = err instanceof Error ? err.message : String(err)
+  }
   notify()
 }
 
@@ -61,6 +73,7 @@ export function useLibrary(): LibraryStore {
     snippets: state.snippets,
     runbooks: state.runbooks,
     connections: state.connections,
+    error: state.error,
     reload,
     async saveSnippet(item) {
       const saved = await window.api.library.save('snippets', item)

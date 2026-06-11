@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Runbook, TerminalActions } from './contracts'
-import CommandPalette from './components/CommandPalette'
-import LibrarySidebar from './components/LibrarySidebar'
-import RunbookPanel from './components/RunbookPanel'
-import SettingsModal from './components/SettingsModal'
-import SplitLayout from './components/SplitLayout'
-import Tabs from './components/Tabs'
-import TerminalPane from './components/TerminalPane'
+import CommandPalette from './components/library/CommandPalette'
+import LibrarySidebar from './components/library/LibrarySidebar'
+import RunbookPanel from './components/library/RunbookPanel'
+import SettingsModal from './components/settings/SettingsModal'
+import SplitLayout from './components/terminal/SplitLayout'
+import Tabs from './components/terminal/Tabs'
+import TerminalPane from './components/terminal/TerminalPane'
 import { APP_SHORTCUT_KEYS, isMod, modLabel } from './lib/keys'
 import { themeById } from './lib/themes'
-import { focusedPtyId, initialWorkspace, workspaceReducer } from './lib/workspace'
+import { initialWorkspace, workspaceReducer } from './lib/workspace'
 import type { TabState } from './lib/workspace'
 import { useSettings } from './hooks/useSettings'
 
@@ -26,9 +26,20 @@ export default function App(): ReactElement {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeRunbook, setActiveRunbook] = useState<Runbook | null>(null)
+  // Remount key for the runbook panel: picking a runbook always starts fresh.
+  const [runbookNonce, setRunbookNonce] = useState(0)
   // Bumped whenever DOM focus should return to the focused terminal pane.
   const [focusSignal, setFocusSignal] = useState(0)
+  const [notice, setNotice] = useState<string | null>(null)
+  // Per-session text injectors registered by TerminalPane once its pty exists.
+  const typersRef = useRef(new Map<string, (text: string) => void>())
   const { settings } = useSettings()
+
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   // Theme drives the chrome CSS variables app-wide.
   useEffect(() => {
@@ -49,10 +60,18 @@ export default function App(): ReactElement {
   const actions = useMemo<TerminalActions>(
     () => ({
       typeIntoActiveTerminal(text) {
-        const ptyId = focusedPtyId(workspaceRef.current)
-        // ADR 0002: typed verbatim, never append a newline — the user presses Enter.
-        if (ptyId) window.api.pty.write(ptyId, text)
+        const ws = workspaceRef.current
+        const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+        const typer = tab ? typersRef.current.get(tab.activeSession) : undefined
+        if (!typer) {
+          setNotice(`No open terminal — press ${modLabel}T to open one`)
+          return false
+        }
+        // ADR 0002: typed verbatim, never append a newline — the user presses
+        // Enter. The pane's typer routes multi-line text through the paste guard.
+        typer(text)
         setFocusSignal((n) => n + 1)
+        return true
       },
       openConnectionTab(connection) {
         dispatch({ type: 'open-connection', connection })
@@ -75,6 +94,11 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase()
       if (!APP_SHORTCUT_KEYS.has(key)) return
       event.preventDefault()
+      // With a dialog open, tab/sidebar shortcuts must not fire underneath it
+      // (Cmd+W in a form would silently kill the active tab's shell). The
+      // palette is exempt for 'k' so mod+K still toggles it closed.
+      if (!paletteOpenRef.current && document.querySelector('.modal-overlay')) return
+      if (paletteOpenRef.current && key !== 'k') return
       switch (key) {
         case 'k':
           if (paletteOpenRef.current) {
@@ -112,6 +136,7 @@ export default function App(): ReactElement {
   const startRunbook = useCallback((runbook: Runbook) => {
     setPaletteOpen(false)
     setActiveRunbook(runbook)
+    setRunbookNonce((n) => n + 1)
   }, [])
 
   const closeRunbook = useCallback(() => {
@@ -178,10 +203,17 @@ export default function App(): ReactElement {
                     onPtyCreated={(ptyId) =>
                       dispatch({ type: 'pty-created', sessionKey: session.key, ptyId })
                     }
-                    onExited={() => dispatch({ type: 'session-exited', sessionKey: session.key })}
+                    onExited={() => {
+                      typersRef.current.delete(session.key)
+                      dispatch({ type: 'session-exited', sessionKey: session.key })
+                    }}
                     onTitle={(title) =>
                       dispatch({ type: 'session-title', sessionKey: session.key, title })
                     }
+                    registerTyper={(typer) => {
+                      if (typer) typersRef.current.set(session.key, typer)
+                      else typersRef.current.delete(session.key)
+                    }}
                   />
                 ))}
               </SplitLayout>
@@ -190,7 +222,16 @@ export default function App(): ReactElement {
         </main>
         {activeRunbook && (
           <aside className="runbook-dock">
-            <RunbookPanel runbook={activeRunbook} actions={actions} onClose={closeRunbook} />
+            <RunbookPanel
+              key={`${activeRunbook.id}:${runbookNonce}`}
+              runbook={activeRunbook}
+              actions={actions}
+              target={(() => {
+                const tab = tabs.find((t) => t.id === activeTabId)
+                return tab && typersRef.current.has(tab.activeSession) ? tabTitle(tab) : null
+              })()}
+              onClose={closeRunbook}
+            />
           </aside>
         )}
       </div>
@@ -208,6 +249,7 @@ export default function App(): ReactElement {
           }}
         />
       )}
+      {notice && <div className="toast">{notice}</div>}
     </div>
   )
 }

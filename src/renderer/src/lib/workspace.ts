@@ -51,12 +51,6 @@ export function initialWorkspace(): WorkspaceState {
   return { tabs: [tab], activeTabId: tab.id }
 }
 
-export function focusedPtyId(state: WorkspaceState): string | null {
-  const tab = state.tabs.find((t) => t.id === state.activeTabId)
-  const session = tab?.sessions.find((s) => s.key === tab.activeSession)
-  return session?.id ?? null
-}
-
 function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {
   const index = state.tabs.findIndex((t) => t.id === tabId)
   if (index === -1) return state

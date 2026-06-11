@@ -1,54 +1,26 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { app } from 'electron'
 import type { ItemValues } from '../shared/types'
+import { createJsonStore, isSafeKey } from './jsonStore'
 
 const HISTORY_CAP = 20
+const ITEM_CAP = 1000
 
 type ValuesFile = Record<string, ItemValues>
 
-let cache: ValuesFile | null = null
-let writing: Promise<void> = Promise.resolve()
-
-function filePath(): string {
-  return join(app.getPath('userData'), 'state', 'values.json')
-}
-
-async function load(): Promise<ValuesFile> {
-  if (cache) return cache
-  try {
-    cache = JSON.parse(await readFile(filePath(), 'utf8')) as ValuesFile
-  } catch {
-    cache = {}
-  }
-  return cache
-}
-
-function persist(data: ValuesFile): Promise<void> {
-  // Serialize writes; tmp-then-rename keeps the file intact if the app dies mid-write.
-  writing = writing
-    .catch(() => undefined)
-    .then(async () => {
-      const file = filePath()
-      await mkdir(dirname(file), { recursive: true })
-      const tmp = `${file}.tmp`
-      await writeFile(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
-      await rename(tmp, file)
-    })
-  return writing
-}
+const store = createJsonStore<ValuesFile>('state/values.json', () => ({}))
 
 export async function getValues(itemId: string): Promise<ItemValues> {
-  const data = await load()
+  if (!isSafeKey(itemId)) return {}
+  const data = await store.load()
   return data[itemId] ?? {}
 }
 
 export async function recordUse(itemId: string, used: Record<string, string>): Promise<void> {
-  const data = await load()
+  if (!isSafeKey(itemId) || typeof used !== 'object' || used === null) return
+  const data = await store.load()
   const item = (data[itemId] ??= {})
   let changed = false
   for (const [key, value] of Object.entries(used)) {
-    if (!value) continue
+    if (!isSafeKey(key) || typeof value !== 'string' || !value) continue
     const memory = item[key]
     if (!memory) {
       item[key] = { last: value, history: [] }
@@ -62,5 +34,11 @@ export async function recordUse(itemId: string, used: Record<string, string>): P
     memory.last = value
     changed = true
   }
-  if (changed) await persist(data)
+  // Drop oldest-inserted items past the cap so the file cannot grow unbounded.
+  const ids = Object.keys(data)
+  if (ids.length > ITEM_CAP) {
+    for (const id of ids.slice(0, ids.length - ITEM_CAP)) delete data[id]
+    changed = true
+  }
+  if (changed) await store.persist(data)
 }

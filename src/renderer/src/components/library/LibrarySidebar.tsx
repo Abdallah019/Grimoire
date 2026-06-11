@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import type { ReactElement } from 'react'
-import type { Connection, Runbook, Snippet } from '../../../shared/types'
-import type { LibrarySidebarProps } from '../contracts'
-import { useLibrary } from '../hooks/useLibrary'
+import type { Connection, Runbook, Snippet } from '../../../../shared/types'
+import type { LibrarySidebarProps } from '../../contracts'
+import { useLibrary } from '../../hooks/useLibrary'
 import HistoryPicker from './HistoryPicker'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
 import {
@@ -11,7 +11,7 @@ import {
   RunbookEditor,
   SnippetEditor
 } from './ItemEditor'
-import '../library.css'
+import '../../library.css'
 
 type EditTarget =
   | { kind: 'snippet'; item?: Partial<Snippet> }
@@ -71,14 +71,14 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     return foldersCollapsed[key] ?? false
   }
 
+  // Snippets/runbooks record usage at execution time (form submit / runbook
+  // start) so canceled forms never count; opening a connection is the use.
   const pickSnippet = (snippet: Snippet): void => {
-    void window.api.usage.record(snippet.id)
     const result = runSnippet(snippet, actions)
     if (result === 'needs-form') setSnippetForm(snippet)
   }
 
   const pickRunbook = (runbook: Runbook): void => {
-    void window.api.usage.record(runbook.id)
     onStartRunbook(runbook)
   }
 
@@ -97,10 +97,16 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   }
 
   const deleteItem = async (target: DeleteTarget): Promise<void> => {
-    if (target.kind === 'snippet') await lib.removeSnippet(target.id)
-    else if (target.kind === 'runbook') await lib.removeRunbook(target.id)
-    else await lib.removeConnection(target.id)
-    setConfirming(null)
+    try {
+      if (target.kind === 'snippet') await lib.removeSnippet(target.id)
+      else if (target.kind === 'runbook') await lib.removeRunbook(target.id)
+      else await lib.removeConnection(target.id)
+    } catch (err) {
+      // A failed delete must not strand the confirm dialog open.
+      console.error('delete failed', err)
+    } finally {
+      setConfirming(null)
+    }
   }
 
   // Derive folder suggestions for each kind (sorted, unique, non-empty)
@@ -118,6 +124,14 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
 
   return (
     <div className="library-sidebar">
+      {lib.error && (
+        <div className="library-error">
+          <span>Library failed to load</span>
+          <button className="btn-ghost btn-sm" onClick={() => void lib.reload()}>
+            Retry
+          </button>
+        </div>
+      )}
       {/* ---- Snippets ---- */}
       <Section
         title="Snippets"

@@ -1,8 +1,43 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const CAP = 500
+const MAX_FILE_BYTES = 10_000_000
+
+const ZSH_HEADER = /^: \d+:\d+;(.*)$/
+
+/**
+ * Group raw history lines into commands. zsh's extended format writes one
+ * header line per entry (": ts:dur;cmd") with multi-line commands continued
+ * on following lines (each fragment ending in a backslash) — those fragments
+ * must be folded into their entry, not treated as commands themselves.
+ */
+function parseEntries(raw: string, format: 'zsh-or-bash' | 'fish'): string[] {
+  const entries: string[] = []
+  let current: string | null = null
+  for (const line of raw.split('\n')) {
+    if (format === 'fish') {
+      const m = line.match(/^- cmd: (.*)$/)
+      if (m) entries.push(m[1])
+      continue
+    }
+    const header = line.match(ZSH_HEADER)
+    if (header) {
+      if (current !== null) entries.push(current)
+      current = header[1]
+    } else if (current !== null && current.endsWith('\\')) {
+      current = `${current.slice(0, -1)} ${line}`
+    } else {
+      if (current !== null) entries.push(current)
+      current = null
+      // plain bash history: every line is its own entry
+      if (line) entries.push(line)
+    }
+  }
+  if (current !== null) entries.push(current)
+  return entries
+}
 
 /**
  * Best-effort read of the user's shell history (local files only, ADR 0003).
@@ -10,50 +45,42 @@ const CAP = 500
  */
 export async function readShellHistory(): Promise<string[]> {
   const home = homedir()
-  const candidates =
+  const candidates: Array<{ path: string; format: 'zsh-or-bash' | 'fish' }> =
     process.platform === 'win32'
       ? [
-          join(
-            process.env.APPDATA ?? join(home, 'AppData', 'Roaming'),
-            'Microsoft',
-            'Windows',
-            'PowerShell',
-            'PSReadLine',
-            'ConsoleHost_history.txt'
-          )
+          {
+            path: join(
+              process.env.APPDATA ?? join(home, 'AppData', 'Roaming'),
+              'Microsoft',
+              'Windows',
+              'PowerShell',
+              'PSReadLine',
+              'ConsoleHost_history.txt'
+            ),
+            format: 'zsh-or-bash'
+          }
         ]
       : [
-          join(home, '.zsh_history'),
-          join(home, '.bash_history'),
-          join(home, '.local', 'share', 'fish', 'fish_history')
+          { path: join(home, '.zsh_history'), format: 'zsh-or-bash' },
+          { path: join(home, '.bash_history'), format: 'zsh-or-bash' },
+          { path: join(home, '.local', 'share', 'fish', 'fish_history'), format: 'fish' }
         ]
 
   const seen = new Set<string>()
   const out: string[] = []
 
-  for (const file of candidates) {
+  for (const { path, format } of candidates) {
     let raw: string
     try {
-      raw = await readFile(file, 'utf8')
+      if ((await stat(path)).size > MAX_FILE_BYTES) continue
+      raw = await readFile(path, 'utf8')
     } catch {
       continue
     }
-    const isFish = file.endsWith('fish_history')
-    const lines = raw.split('\n')
+    const entries = parseEntries(raw, format)
     // Most recent entries are at the end of the file — walk backwards.
-    for (let i = lines.length - 1; i >= 0 && out.length < CAP; i--) {
-      let line = lines[i]
-      if (!line) continue
-      if (isFish) {
-        const m = line.match(/^- cmd: (.*)$/)
-        if (!m) continue
-        line = m[1]
-      } else {
-        // zsh extended format: ": 1700000000:0;command"
-        const m = line.match(/^: \d+:\d+;(.*)$/)
-        if (m) line = m[1]
-      }
-      line = line.trim()
+    for (let i = entries.length - 1; i >= 0 && out.length < CAP; i--) {
+      const line = entries[i].trim()
       if (line.length < 3 || line.length > 500) continue
       if (line.includes('�')) continue // zsh metafied bytes mangled by utf8 decode
       if (seen.has(line)) continue

@@ -5,9 +5,10 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
-import { APP_SHORTCUT_KEYS, isMod } from '../lib/keys'
-import { themeById } from '../lib/themes'
-import { useSettings } from '../hooks/useSettings'
+import '../../library.css'
+import { APP_SHORTCUT_KEYS, isMod } from '../../lib/keys'
+import { themeById } from '../../lib/themes'
+import { useSettings } from '../../hooks/useSettings'
 
 interface TerminalPaneProps {
   session: { key: string; sshHost?: string }
@@ -19,6 +20,12 @@ interface TerminalPaneProps {
   onExited(): void
   /** Foreground process name or OSC title — App shows it on the tab. */
   onTitle(title: string): void
+  /**
+   * Hands App a function that types text into this pane (ADR 0002: no auto
+   * newline; multi-line text triggers the paste guard). Called with null on
+   * teardown.
+   */
+  registerTyper(typer: ((text: string) => void) | null): void
 }
 
 export default function TerminalPane(props: TerminalPaneProps): ReactElement {
@@ -122,14 +129,35 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         }
         ptyIdRef.current = ptyId
         propsRef.current.onPtyCreated(ptyId)
+        propsRef.current.registerTyper((text) => {
+          // Multi-line text would execute line-by-line — confirm it first,
+          // exactly like a paste (ADR 0002 transparency).
+          if (/[\r\n]/.test(text)) setPendingPaste(text)
+          else window.api.pty.write(ptyId, text)
+        })
         unsubscribers.push(
           window.api.pty.onData((id, data) => {
             if (id === ptyId) term.write(data)
           }),
-          window.api.pty.onExit((id) => {
+          window.api.pty.onExit((id, exitCode) => {
             if (id !== ptyId) return
             exited = true
-            propsRef.current.onExited()
+            propsRef.current.registerTyper(null)
+            if (exitCode === 0) {
+              // Deliberate `exit` — close the pane like a normal terminal.
+              propsRef.current.onExited()
+              return
+            }
+            // Failed session (e.g. ssh to a bad host): keep the output on
+            // screen so the error is readable; close on the next keypress.
+            term.write(
+              `\r\n\x1b[31m[process exited with code ${exitCode}]\x1b[0m press Enter to close\r\n`
+            )
+            const closeOnKey = term.onData(() => {
+              closeOnKey.dispose()
+              propsRef.current.onExited()
+            })
+            disposables.push(closeOnKey)
           }),
           window.api.pty.onTitle((id, title) => {
             if (id === ptyId && title.trim()) propsRef.current.onTitle(title.trim())
@@ -152,6 +180,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       cancelAnimationFrame(rafId)
       observer.disconnect()
       container.removeEventListener('paste', onPaste, true)
+      propsRef.current.registerTyper(null)
       for (const unsubscribe of unsubscribers) unsubscribe()
       for (const disposable of disposables) disposable.dispose()
       if (ptyIdRef.current && !exited) window.api.pty.kill(ptyIdRef.current)

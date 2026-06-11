@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
-import '../library.css'
+import { score } from '../../lib/search'
+import '../../library.css'
 
 interface HistoryPickerProps {
   /** Called with the chosen history line — opens a pre-filled snippet editor. */
@@ -22,8 +23,15 @@ export default function HistoryPicker({ onPick, onClose }: HistoryPickerProps): 
     })
   }, [])
 
-  const q = query.trim().toLowerCase()
-  const filtered = (lines ?? []).filter((l) => !q || l.toLowerCase().includes(q)).slice(0, 100)
+  const q = query.trim()
+  const filtered = q
+    ? (lines ?? [])
+        .map((l) => ({ l, s: score(q, l) }))
+        .filter(({ s }) => s >= 0)
+        .sort((a, b) => b.s - a.s)
+        .map(({ l }) => l)
+        .slice(0, 100)
+    : (lines ?? []).slice(0, 100)
 
   useEffect(() => {
     setActiveIndex(0)

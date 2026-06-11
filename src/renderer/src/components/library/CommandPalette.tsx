@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
-import type { Connection, Runbook, Snippet, UsageMap } from '../../../shared/types'
-import type { CommandPaletteProps } from '../contracts'
-import { useLibrary } from '../hooks/useLibrary'
+import type { Connection, Runbook, Snippet, UsageMap } from '../../../../shared/types'
+import type { CommandPaletteProps } from '../../contracts'
+import { useLibrary } from '../../hooks/useLibrary'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
-import '../library.css'
+import { score } from '../../lib/search'
+import '../../library.css'
 
 type PickTarget =
   | { kind: 'snippet'; item: Snippet }
@@ -17,20 +18,6 @@ interface ResultItem {
   label: string
   meta: string
   target: PickTarget
-}
-
-function score(query: string, text: string): number {
-  const q = query.toLowerCase()
-  const t = text.toLowerCase()
-  if (t === q) return 100
-  if (t.startsWith(q)) return 80
-  if (t.includes(q)) return 60
-  // subsequence
-  let qi = 0
-  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
-    if (t[ti] === q[qi]) qi++
-  }
-  return qi === q.length ? 40 : -1
 }
 
 function search(query: string, lib: ReturnType<typeof useLibrary>, usage: UsageMap): ResultItem[] {
@@ -105,8 +92,10 @@ export default function CommandPalette({
   if (!open) return null
 
   const pick = (target: PickTarget): void => {
-    void window.api.usage.record(target.item.id)
+    // Snippets and runbooks record usage when they actually execute (form
+    // submit / runbook start); opening a connection is itself the use.
     if (target.kind === 'connection') {
+      void window.api.usage.record(target.item.id)
       actions.openConnectionTab(target.item)
       onClose()
       return
@@ -185,7 +174,10 @@ export default function CommandPalette({
                 aria-selected={idx === activeIndex}
                 className={`palette-item${idx === activeIndex ? ' active' : ''}`}
                 onMouseEnter={() => setActiveIndex(idx)}
-                onMouseDown={(e) => { e.preventDefault(); pick(item.target) }}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  if (e.button === 0) pick(item.target)
+                }}
               >
                 <span className="palette-label">{item.label}</span>
                 <span className="palette-meta">{item.meta}</span>

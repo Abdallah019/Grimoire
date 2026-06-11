@@ -1,0 +1,76 @@
+# Terminal
+
+A cross-platform desktop terminal (macOS / Windows / Linux) whose differentiator is a
+built-in **library** of saved, parameterized commands and guided procedures:
+
+- **Snippet** — a single saved command with `{{placeholder}}` slots. Run it from the
+  command palette; the form pre-fills each placeholder with its last-used value, so an
+  unchanged rerun is Enter → Enter → Enter.
+- **Runbook** — an ordered checklist of steps (each a command and/or a note).
+  Placeholders are filled once at the start; you advance step by step — the app types,
+  you decide when a step is done.
+- **Connection** — a saved host. Opening it starts a tab running the system `ssh`
+  (your `~/.ssh/config` and keys; the app stores no credentials).
+
+The vocabulary is defined in [CONTEXT.md](CONTEXT.md). The three binding design
+decisions live in [docs/adr/](docs/adr/) — read them before changing anything they
+cover (stack, execution model, security model).
+
+## Development
+
+```sh
+npm install        # also rebuilds node-pty against Electron
+npm run dev        # dev app with HMR
+npm run typecheck  # both tsconfig projects
+npm run build      # production build into out/
+npm run dist       # package installers into dist/ (dmg/nsis/AppImage)
+```
+
+## Architecture
+
+Electron three-layer split (see ADR 0001):
+
+```
+src/
+├── shared/            types + IPC channel contract (the source of truth)
+├── main/              pty manager (node-pty), JSON stores, window, hardening
+├── preload/           contextBridge bridge: window.api (sandbox + contextIsolation)
+└── renderer/src/
+    ├── components/
+    │   ├── terminal/  TerminalPane (xterm.js), Tabs, SplitLayout
+    │   ├── library/   CommandPalette, PlaceholderForm, LibrarySidebar,
+    │   │              RunbookPanel, ItemEditor, HistoryPicker
+    │   └── settings/  SettingsModal
+    ├── hooks/         useLibrary, useSettings (shared module stores)
+    └── lib/           workspace reducer, themes, keys, search scoring
+```
+
+Key invariants:
+
+- **ADR 0002** — snippets/runbooks *type into* the focused terminal; no newline is ever
+  appended, and multi-line text goes through the paste-guard dialog. The app never
+  executes remotely and never stores credentials.
+- **ADR 0003** — "secure" means offline-only: zero network calls at runtime, no
+  telemetry, no auto-update. All data is plain JSON on disk.
+
+## Data locations (userData)
+
+```
+library/{snippets,runbooks,connections}/<id>.json   portable items — share by copying
+state/values.json                                   last-used placeholder values (per machine)
+state/usage.json                                    recency stats for palette ordering
+state/settings.json                                 theme/font settings
+```
+
+Library files are deliberately human-readable and human-editable; invalid files are
+skipped on load, never deleted.
+
+## Keyboard
+
+| Shortcut | Action |
+|---|---|
+| ⌘/Ctrl + K | Command palette (snippets, runbooks, connections) |
+| ⌘/Ctrl + T / W | New / close tab |
+| ⌘/Ctrl + D | Split pane |
+| ⌘/Ctrl + B | Toggle library sidebar |
+| ⌘/Ctrl + F | Find in scrollback |

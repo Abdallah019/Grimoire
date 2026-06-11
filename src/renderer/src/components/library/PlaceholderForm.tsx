@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
-import { extractPlaceholderKeys, fillCommand } from '../../../shared/types'
-import type { TerminalActions } from '../contracts'
-import '../library.css'
+import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
+import type { TerminalActions } from '../../contracts'
+import '../../library.css'
 
 interface PlaceholderFormProps {
   /** The command template with `{{key}}` slots. */
@@ -24,36 +24,46 @@ export default function PlaceholderForm({
   actions,
   onClose
 }: PlaceholderFormProps): ReactElement {
-  const keys = extractPlaceholderKeys(command)
-  const [fields, setFields] = useState<FieldState[]>(() => keys.map((k) => ({ key: k, value: '', history: [] })))
+  const [fields, setFields] = useState<FieldState[]>(() =>
+    extractPlaceholderKeys(command).map((k) => ({ key: k, value: '', history: [] }))
+  )
+  const [error, setError] = useState<string | null>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
-  const loadedRef = useRef(false)
+  const typedRef = useRef(false)
 
+  // Focus immediately so typing works even before the values load resolves.
   useEffect(() => {
-    if (loadedRef.current) return
-    loadedRef.current = true
-    window.api.values.get(itemId).then((mem) => {
-      setFields(keys.map((k) => ({
-        key: k,
-        value: mem[k]?.last ?? '',
-        history: mem[k] ? [mem[k].last, ...mem[k].history].filter(Boolean) : []
-      })))
-    })
-  }, [itemId])
-
-  useEffect(() => {
-    if (fields.every((f) => f.value !== '' || f.history.length === 0)) {
-      firstInputRef.current?.select()
-      firstInputRef.current?.focus()
-    }
-  }, [fields.length > 0 && fields[0].value !== '' || fields.length > 0 && fields[0].history.length > 0])
-
-  useEffect(() => {
-    firstInputRef.current?.select()
     firstInputRef.current?.focus()
   }, [])
 
+  // Pre-fill last-used values, but never clobber anything the user already typed.
+  useEffect(() => {
+    let cancelled = false
+    void window.api.values.get(itemId).then((memory) => {
+      if (cancelled) return
+      setFields((prev) =>
+        prev.map((f) => ({
+          ...f,
+          value: f.value === '' && !typedRef.current ? (memory[f.key]?.last ?? '') : f.value,
+          history: memory[f.key] ? [memory[f.key].last, ...memory[f.key].history].filter(Boolean) : []
+        }))
+      )
+      // Select the pre-filled value so an unchanged rerun is Enter-through and
+      // a changed one starts typing over the old value.
+      setTimeout(() => {
+        if (!typedRef.current) {
+          firstInputRef.current?.select()
+          firstInputRef.current?.focus()
+        }
+      }, 0)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [itemId])
+
   const setFieldValue = (key: string, value: string): void => {
+    typedRef.current = true
     setFields((prev) => prev.map((f) => (f.key === key ? { ...f, value } : f)))
   }
 
@@ -62,9 +72,16 @@ export default function PlaceholderForm({
     const values: Record<string, string> = {}
     for (const f of fields) values[f.key] = f.value
     const filled = fillCommand(command, values)
-    // ADR 0002: type verbatim, NO trailing newline — user presses Enter.
-    await window.api.values.recordUse(itemId, values)
-    actions.typeIntoActiveTerminal(filled)
+    // ADR 0002: typed verbatim, NO trailing newline — the user presses Enter.
+    if (!actions.typeIntoActiveTerminal(filled)) {
+      setError('No open terminal — open a tab first')
+      return
+    }
+    // Record only on actual delivery, so a canceled form never counts as a use.
+    await Promise.all([
+      window.api.values.recordUse(itemId, values),
+      window.api.usage.record(itemId)
+    ])
     onClose()
   }
 
@@ -85,7 +102,7 @@ export default function PlaceholderForm({
               <input
                 id={`ph-${f.key}`}
                 ref={i === 0 ? firstInputRef : undefined}
-                list={`ph-list-${f.key}`}
+                list={f.history.length > 0 ? `ph-list-${f.key}` : undefined}
                 value={f.value}
                 onChange={(e) => setFieldValue(f.key, e.target.value)}
                 className="field-input"
@@ -100,6 +117,7 @@ export default function PlaceholderForm({
               )}
             </div>
           ))}
+          {error && <p className="form-error">{error}</p>}
           <div className="form-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancel
@@ -121,7 +139,10 @@ export function runSnippet(
 ): 'typed' | 'needs-form' {
   const keys = extractPlaceholderKeys(snippet.command)
   if (keys.length === 0) {
-    actions.typeIntoActiveTerminal(snippet.command)
+    // Usage counts only when text was actually delivered to a terminal.
+    if (actions.typeIntoActiveTerminal(snippet.command)) {
+      void window.api.usage.record(snippet.id)
+    }
     return 'typed'
   }
   return 'needs-form'
