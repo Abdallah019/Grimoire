@@ -1,0 +1,84 @@
+/** Domain types — names follow CONTEXT.md. Library items are stored as portable JSON files. */
+
+/** A named fillable slot in a command. Values are NOT stored here (see values store). */
+export interface Placeholder {
+  key: string
+  label?: string
+}
+
+/** A single saved command with placeholders. */
+export interface Snippet {
+  id: string
+  name: string
+  description?: string
+  /** Command text with `{{key}}` placeholder slots. */
+  command: string
+  placeholders: Placeholder[]
+}
+
+/** One item in a runbook: a description plus an optional command; may be note-only. */
+export interface RunbookStep {
+  id: string
+  title: string
+  note?: string
+  /** Optional command with `{{key}}` slots; keys resolve from the runbook-level fill. */
+  command?: string
+}
+
+/** An ordered list of steps for a procedure. Placeholders are filled once, at start. */
+export interface Runbook {
+  id: string
+  name: string
+  description?: string
+  placeholders: Placeholder[]
+  steps: RunbookStep[]
+}
+
+/** A saved host that opens a terminal tab via the system `ssh` command. */
+export interface Connection {
+  id: string
+  name: string
+  /** Passed verbatim as the argument(s) to `ssh`, e.g. "user@10.0.0.5" or a ~/.ssh/config alias. */
+  host: string
+}
+
+export type LibraryKind = 'snippets' | 'runbooks' | 'connections'
+
+export interface LibraryItemMap {
+  snippets: Snippet
+  runbooks: Runbook
+  connections: Connection
+}
+
+/** Per-machine memory of placeholder values, keyed by library item id then placeholder key. */
+export interface PlaceholderMemory {
+  /** Most recent value, used to pre-fill the form. */
+  last: string
+  /** Older values, most recent first, capped (e.g. 20). */
+  history: string[]
+}
+
+export type ItemValues = Record<string, PlaceholderMemory>
+
+export interface PtyCreateOptions {
+  cols: number
+  rows: number
+  /** When set, the pty runs `ssh <sshHost>` instead of the default local shell. */
+  sshHost?: string
+}
+
+/** Extract `{{key}}` placeholder keys from a command string, in order, deduplicated. */
+export function extractPlaceholderKeys(command: string): string[] {
+  const keys: string[] = []
+  for (const match of command.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
+    if (!keys.includes(match[1])) keys.push(match[1])
+  }
+  return keys
+}
+
+/** Substitute `{{key}}` slots in a command with provided values (missing keys left as-is). */
+export function fillCommand(command: string, values: Record<string, string>): string {
+  return command.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key: string) =>
+    key in values ? values[key] : whole
+  )
+}

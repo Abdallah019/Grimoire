@@ -1,0 +1,34 @@
+import type { Connection, Runbook } from '../../shared/types'
+
+/**
+ * Seam between the terminal core (App/tabs/panes) and the library UI components.
+ * The terminal core implements TerminalActions; library components consume it.
+ */
+export interface TerminalActions {
+  /**
+   * Type text into the focused terminal pane. No trailing newline is ever added —
+   * the user presses Enter themselves (ADR 0002).
+   */
+  typeIntoActiveTerminal(text: string): void
+  /** Open a new tab whose pty runs the system `ssh` command for this connection. */
+  openConnectionTab(connection: Connection): void
+}
+
+export interface CommandPaletteProps {
+  open: boolean
+  onClose(): void
+  actions: TerminalActions
+  /** Picking a runbook docks the RunbookPanel; the palette closes itself first. */
+  onStartRunbook(runbook: Runbook): void
+}
+
+export interface LibrarySidebarProps {
+  actions: TerminalActions
+  onStartRunbook(runbook: Runbook): void
+}
+
+export interface RunbookPanelProps {
+  runbook: Runbook
+  actions: TerminalActions
+  onClose(): void
+}
