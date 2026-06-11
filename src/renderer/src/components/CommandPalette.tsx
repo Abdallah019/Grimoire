@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
-import type { Connection, Runbook, Snippet } from '../../../shared/types'
+import type { Connection, Runbook, Snippet, UsageMap } from '../../../shared/types'
 import type { CommandPaletteProps } from '../contracts'
 import { useLibrary } from '../hooks/useLibrary'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
@@ -13,6 +13,7 @@ type PickTarget =
 
 interface ResultItem {
   key: string
+  id: string
   label: string
   meta: string
   target: PickTarget
@@ -32,7 +33,7 @@ function score(query: string, text: string): number {
   return qi === q.length ? 40 : -1
 }
 
-function search(query: string, lib: ReturnType<typeof useLibrary>): ResultItem[] {
+function search(query: string, lib: ReturnType<typeof useLibrary>, usage: UsageMap): ResultItem[] {
   const q = query.trim()
   const results: Array<{ item: ResultItem; score: number }> = []
 
@@ -40,7 +41,7 @@ function search(query: string, lib: ReturnType<typeof useLibrary>): ResultItem[]
     const sc = Math.max(score(q, s.name), q ? score(q, s.command) : -1, q ? score(q, s.folder ?? '') : -1, q ? 0 : 40)
     if (sc >= 0) {
       const meta = s.folder ? `${s.folder} · ${s.command}` : s.command
-      results.push({ item: { key: `s-${s.id}`, label: s.name, meta, target: { kind: 'snippet', item: s } }, score: sc })
+      results.push({ item: { key: `s-${s.id}`, id: s.id, label: s.name, meta, target: { kind: 'snippet', item: s } }, score: sc })
     }
   }
   for (const r of lib.runbooks) {
@@ -48,18 +49,28 @@ function search(query: string, lib: ReturnType<typeof useLibrary>): ResultItem[]
     if (sc >= 0) {
       const baseMeta = `${r.steps.length} step${r.steps.length !== 1 ? 's' : ''}`
       const meta = r.folder ? `${r.folder} · ${baseMeta}` : baseMeta
-      results.push({ item: { key: `r-${r.id}`, label: r.name, meta, target: { kind: 'runbook', item: r } }, score: sc })
+      results.push({ item: { key: `r-${r.id}`, id: r.id, label: r.name, meta, target: { kind: 'runbook', item: r } }, score: sc })
     }
   }
   for (const c of lib.connections) {
     const sc = Math.max(score(q, c.name), q ? score(q, c.host) : -1, q ? score(q, c.folder ?? '') : -1, q ? 0 : 40)
     if (sc >= 0) {
       const meta = c.folder ? `${c.folder} · ${c.host}` : c.host
-      results.push({ item: { key: `c-${c.id}`, label: c.name, meta, target: { kind: 'connection', item: c } }, score: sc })
+      results.push({ item: { key: `c-${c.id}`, id: c.id, label: c.name, meta, target: { kind: 'connection', item: c } }, score: sc })
     }
   }
 
-  return results.sort((a, b) => b.score - a.score).map((r) => r.item)
+  // Equal scores break by recency, so most-recently-used floats to the top —
+  // with an empty query that makes the palette a "recents" list.
+  return results
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score
+      const ub = usage[b.item.id]?.lastUsedAt ?? 0
+      const ua = usage[a.item.id]?.lastUsedAt ?? 0
+      if (ub !== ua) return ub - ua
+      return a.item.label.localeCompare(b.item.label, undefined, { sensitivity: 'base' })
+    })
+    .map((r) => r.item)
 }
 
 export default function CommandPalette({
@@ -72,15 +83,17 @@ export default function CommandPalette({
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
+  const [usage, setUsage] = useState<UsageMap>({})
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const results = search(query, lib)
+  const results = search(query, lib, usage)
 
   useEffect(() => {
     if (open) {
       setQuery('')
       setActiveIndex(0)
       setSnippetForm(null)
+      void window.api.usage.get().then(setUsage)
       setTimeout(() => inputRef.current?.focus(), 0)
     }
   }, [open])
@@ -92,6 +105,7 @@ export default function CommandPalette({
   if (!open) return null
 
   const pick = (target: PickTarget): void => {
+    void window.api.usage.record(target.item.id)
     if (target.kind === 'connection') {
       actions.openConnectionTab(target.item)
       onClose()

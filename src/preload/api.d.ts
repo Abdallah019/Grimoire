@@ -1,11 +1,13 @@
 import type {
+  AppSettings,
   Connection,
   ItemValues,
   LibraryKind,
   LibraryItemMap,
   PtyCreateOptions,
   Runbook,
-  Snippet
+  Snippet,
+  UsageMap
 } from '../shared/types'
 
 /** The complete surface exposed to the renderer via contextBridge as `window.api`. */
@@ -18,15 +20,29 @@ export interface RendererApi {
     kill(id: string): void
     onData(listener: (id: string, data: string) => void): () => void
     onExit(listener: (id: string, exitCode: number) => void): () => void
+    onTitle(listener: (id: string, title: string) => void): () => void
   }
   library: {
     list<K extends LibraryKind>(kind: K): Promise<LibraryItemMap[K][]>
     save<K extends LibraryKind>(kind: K, item: LibraryItemMap[K]): Promise<LibraryItemMap[K]>
     remove(kind: LibraryKind, id: string): Promise<void>
+    exportItem(kind: LibraryKind, id: string): Promise<'saved' | 'canceled'>
+    importItems(kind: LibraryKind): Promise<number>
   }
   values: {
     get(itemId: string): Promise<ItemValues>
     recordUse(itemId: string, used: Record<string, string>): Promise<void>
+  }
+  usage: {
+    record(itemId: string): Promise<void>
+    get(): Promise<UsageMap>
+  }
+  settings: {
+    get(): Promise<AppSettings>
+    set(patch: Partial<AppSettings>): Promise<AppSettings>
+  }
+  history: {
+    read(): Promise<string[]>
   }
 }
 

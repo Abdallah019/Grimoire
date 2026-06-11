@@ -63,6 +63,27 @@ export interface PlaceholderMemory {
 
 export type ItemValues = Record<string, PlaceholderMemory>
 
+/** Per-item usage stats, for recency ordering in the palette. */
+export interface UsageEntry {
+  count: number
+  lastUsedAt: number
+}
+
+export type UsageMap = Record<string, UsageEntry>
+
+/** User-tunable appearance settings, persisted per machine. */
+export interface AppSettings {
+  themeId: string
+  fontSize: number
+  fontFamily: string
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  themeId: 'tokyo-night',
+  fontSize: 13,
+  fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace'
+}
+
 export interface PtyCreateOptions {
   cols: number
   rows: number

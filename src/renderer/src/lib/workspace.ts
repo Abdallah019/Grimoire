@@ -33,6 +33,7 @@ export type WorkspaceAction =
   | { type: 'focus-session'; tabId: string; sessionKey: string }
   | { type: 'pty-created'; sessionKey: string; ptyId: string }
   | { type: 'session-exited'; sessionKey: string }
+  | { type: 'session-title'; sessionKey: string; title: string }
 
 const uid = (): string => crypto.randomUUID()
 
@@ -112,6 +113,23 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         activeTabId: action.tabId,
         tabs: state.tabs.map((t) =>
           t.id === tab.id ? { ...t, activeSession: action.sessionKey } : t
+        )
+      }
+    }
+    case 'session-title': {
+      const title = action.title.slice(0, 60)
+      if (!title) return state
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.sessions.some((s) => s.key === action.sessionKey)
+            ? {
+                ...t,
+                sessions: t.sessions.map((s) =>
+                  s.key === action.sessionKey && s.title !== title ? { ...s, title } : s
+                )
+              }
+            : t
         )
       }
     }

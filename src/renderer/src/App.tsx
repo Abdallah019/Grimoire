@@ -4,19 +4,39 @@ import type { Runbook, TerminalActions } from './contracts'
 import CommandPalette from './components/CommandPalette'
 import LibrarySidebar from './components/LibrarySidebar'
 import RunbookPanel from './components/RunbookPanel'
+import SettingsModal from './components/SettingsModal'
 import SplitLayout from './components/SplitLayout'
 import Tabs from './components/Tabs'
 import TerminalPane from './components/TerminalPane'
 import { APP_SHORTCUT_KEYS, isMod, modLabel } from './lib/keys'
+import { themeById } from './lib/themes'
 import { focusedPtyId, initialWorkspace, workspaceReducer } from './lib/workspace'
+import type { TabState } from './lib/workspace'
+import { useSettings } from './hooks/useSettings'
+
+/** Tab label: the focused session's live title, falling back to the tab's own. */
+function tabTitle(tab: TabState): string {
+  const session = tab.sessions.find((s) => s.key === tab.activeSession)
+  return session?.title || tab.title
+}
 
 export default function App(): ReactElement {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initialWorkspace)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeRunbook, setActiveRunbook] = useState<Runbook | null>(null)
   // Bumped whenever DOM focus should return to the focused terminal pane.
   const [focusSignal, setFocusSignal] = useState(0)
+  const { settings } = useSettings()
+
+  // Theme drives the chrome CSS variables app-wide.
+  useEffect(() => {
+    const theme = themeById(settings.themeId)
+    for (const [key, value] of Object.entries(theme.chrome)) {
+      document.documentElement.style.setProperty(key, value)
+    }
+  }, [settings.themeId])
 
   const { tabs, activeTabId } = workspace
   const workspaceRef = useRef(workspace)
@@ -110,7 +130,7 @@ export default function App(): ReactElement {
           ☰
         </button>
         <Tabs
-          tabs={tabs}
+          tabs={tabs.map((t) => ({ id: t.id, title: tabTitle(t) }))}
           activeTabId={activeTabId}
           onSelect={(tabId) => dispatch({ type: 'select-tab', tabId })}
           onClose={closeTab}
@@ -121,6 +141,13 @@ export default function App(): ReactElement {
           onClick={() => dispatch({ type: 'new-tab' })}
         >
           +
+        </button>
+        <button
+          className="icon-button"
+          title="Settings"
+          onClick={() => setSettingsOpen(true)}
+        >
+          ⚙
         </button>
       </header>
       <div className="app-body">
@@ -152,6 +179,9 @@ export default function App(): ReactElement {
                       dispatch({ type: 'pty-created', sessionKey: session.key, ptyId })
                     }
                     onExited={() => dispatch({ type: 'session-exited', sessionKey: session.key })}
+                    onTitle={(title) =>
+                      dispatch({ type: 'session-title', sessionKey: session.key, title })
+                    }
                   />
                 ))}
               </SplitLayout>
@@ -170,6 +200,14 @@ export default function App(): ReactElement {
         actions={actions}
         onStartRunbook={startRunbook}
       />
+      {settingsOpen && (
+        <SettingsModal
+          onClose={() => {
+            setSettingsOpen(false)
+            refocusTerminal()
+          }}
+        />
+      )}
     </div>
   )
 }

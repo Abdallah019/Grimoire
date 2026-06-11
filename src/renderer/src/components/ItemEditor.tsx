@@ -7,7 +7,8 @@ import '../library.css'
 // ---- Snippet editor ----
 
 interface SnippetEditorProps {
-  initial?: Snippet
+  /** Partial supports "new from history": a draft command without an id. */
+  initial?: Partial<Snippet>
   folderSuggestions: string[]
   onSave(item: Snippet): Promise<void>
   onCancel(): void
@@ -41,7 +42,7 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
 
   return (
     <form onSubmit={submit} className="editor-form">
-      <h3 className="editor-title">{initial ? 'Edit snippet' : 'New snippet'}</h3>
+      <h3 className="editor-title">{initial?.id ? 'Edit snippet' : 'New snippet'}</h3>
       <label className="field-label">Name <span className="required">*</span></label>
       <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
       <label className="field-label">Folder</label>

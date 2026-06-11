@@ -32,16 +32,30 @@ const api: RendererApi = {
       ipcRenderer.send(IPC.PtyKill, id)
     },
     onData: (listener) => subscribe<[string, string]>(IPC.PtyData, listener),
-    onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener)
+    onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener),
+    onTitle: (listener) => subscribe<[string, string]>(IPC.PtyTitle, listener)
   },
   library: {
     list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),
     save: (kind, item) => ipcRenderer.invoke(IPC.LibrarySave, kind, item),
-    remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id)
+    remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id),
+    exportItem: (kind, id) => ipcRenderer.invoke(IPC.LibraryExport, kind, id),
+    importItems: (kind) => ipcRenderer.invoke(IPC.LibraryImport, kind)
   },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),
     recordUse: (itemId, used) => ipcRenderer.invoke(IPC.ValuesRecordUse, itemId, used)
+  },
+  usage: {
+    record: (itemId) => ipcRenderer.invoke(IPC.UsageRecord, itemId),
+    get: () => ipcRenderer.invoke(IPC.UsageGet)
+  },
+  settings: {
+    get: () => ipcRenderer.invoke(IPC.SettingsGet),
+    set: (patch) => ipcRenderer.invoke(IPC.SettingsSet, patch)
+  },
+  history: {
+    read: () => ipcRenderer.invoke(IPC.HistoryRead)
   }
 }
 

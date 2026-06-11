@@ -1,9 +1,12 @@
 import { join } from 'node:path'
 import { BrowserWindow, app, ipcMain } from 'electron'
 import { IPC } from '../shared/ipc'
-import type { LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
+import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
+import { readShellHistory } from './history'
 import * as library from './library'
 import { PtyManager } from './pty'
+import * as settings from './settings'
+import * as usage from './usage'
 import * as values from './values'
 
 const ptys = new PtyManager()
@@ -49,10 +52,27 @@ function registerIpc(): void {
     library.remove(kind, id)
   )
 
+  ipcMain.handle(IPC.LibraryExport, (event, kind: LibraryKind, id: string) =>
+    library.exportItem(kind, id, BrowserWindow.fromWebContents(event.sender))
+  )
+  ipcMain.handle(IPC.LibraryImport, (event, kind: LibraryKind) =>
+    library.importItems(kind, BrowserWindow.fromWebContents(event.sender))
+  )
+
   ipcMain.handle(IPC.ValuesGet, (_event, itemId: string) => values.getValues(itemId))
   ipcMain.handle(IPC.ValuesRecordUse, (_event, itemId: string, used: Record<string, string>) =>
     values.recordUse(itemId, used)
   )
+
+  ipcMain.handle(IPC.UsageRecord, (_event, itemId: string) => usage.record(itemId))
+  ipcMain.handle(IPC.UsageGet, () => usage.getUsage())
+
+  ipcMain.handle(IPC.SettingsGet, () => settings.getSettings())
+  ipcMain.handle(IPC.SettingsSet, (_event, patch: Partial<AppSettings>) =>
+    settings.setSettings(patch)
+  )
+
+  ipcMain.handle(IPC.HistoryRead, () => readShellHistory())
 }
 
 if (!app.requestSingleInstanceLock()) {

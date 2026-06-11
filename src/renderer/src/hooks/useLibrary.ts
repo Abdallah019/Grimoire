@@ -5,6 +5,7 @@ interface LibraryStore {
   snippets: Snippet[]
   runbooks: Runbook[]
   connections: Connection[]
+  reload(): Promise<void>
   saveSnippet(item: Snippet): Promise<Snippet>
   saveRunbook(item: Runbook): Promise<Runbook>
   saveConnection(item: Connection): Promise<Connection>
@@ -60,6 +61,7 @@ export function useLibrary(): LibraryStore {
     snippets: state.snippets,
     runbooks: state.runbooks,
     connections: state.connections,
+    reload,
     async saveSnippet(item) {
       const saved = await window.api.library.save('snippets', item)
       await reload()

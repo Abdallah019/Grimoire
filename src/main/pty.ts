@@ -12,6 +12,7 @@ function defaultShell(): string {
 
 export class PtyManager {
   private readonly ptys = new Map<string, pty.IPty>()
+  private readonly titleTimers = new Map<string, NodeJS.Timeout>()
 
   create(opts: PtyCreateOptions, sender: WebContents): string {
     // ADR 0002: connections run the system `ssh` binary; no SSH library, no credentials.
@@ -31,10 +32,33 @@ export class PtyManager {
       if (!sender.isDestroyed()) sender.send(IPC.PtyData, id, data)
     })
     proc.onExit(({ exitCode }) => {
+      this.clearTitleTimer(id)
       this.ptys.delete(id)
       if (!sender.isDestroyed()) sender.send(IPC.PtyExit, id, exitCode)
     })
+
+    // Poll the foreground process name so tabs can show "vim", "npm", "ssh"…
+    // even when the shell never emits OSC title sequences.
+    let lastTitle = ''
+    const timer = setInterval(() => {
+      try {
+        const title = proc.process
+        if (title && title !== lastTitle) {
+          lastTitle = title
+          if (!sender.isDestroyed()) sender.send(IPC.PtyTitle, id, title)
+        }
+      } catch {
+        // process may be mid-exit
+      }
+    }, 1500)
+    this.titleTimers.set(id, timer)
     return id
+  }
+
+  private clearTitleTimer(id: string): void {
+    const timer = this.titleTimers.get(id)
+    if (timer) clearInterval(timer)
+    this.titleTimers.delete(id)
   }
 
   write(id: string, data: string): void {
@@ -50,6 +74,7 @@ export class PtyManager {
   kill(id: string): void {
     const proc = this.ptys.get(id)
     if (!proc) return
+    this.clearTitleTimer(id)
     this.ptys.delete(id)
     try {
       proc.kill()

@@ -1,36 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react'
 import { Terminal } from '@xterm/xterm'
-import type { ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import { APP_SHORTCUT_KEYS, isMod } from '../lib/keys'
-
-const DARK_THEME: ITheme = {
-  background: '#1e1e22',
-  foreground: '#d6d6dd',
-  cursor: '#7aa2f7',
-  cursorAccent: '#1e1e22',
-  selectionBackground: '#3a3f58',
-  black: '#1b1b1f',
-  red: '#f7768e',
-  green: '#9ece6a',
-  yellow: '#e0af68',
-  blue: '#7aa2f7',
-  magenta: '#bb9af7',
-  cyan: '#7dcfff',
-  white: '#c0caf5',
-  brightBlack: '#55555f',
-  brightRed: '#ff899d',
-  brightGreen: '#b9f27c',
-  brightYellow: '#ffcf86',
-  brightBlue: '#8cb3ff',
-  brightMagenta: '#d0aaff',
-  brightCyan: '#a4daff',
-  brightWhite: '#e6e6ee'
-}
+import { themeById } from '../lib/themes'
+import { useSettings } from '../hooks/useSettings'
 
 interface TerminalPaneProps {
   session: { key: string; sshHost?: string }
@@ -40,20 +17,27 @@ interface TerminalPaneProps {
   onFocus(): void
   onPtyCreated(ptyId: string): void
   onExited(): void
+  /** Foreground process name or OSC title — App shows it on the tab. */
+  onTitle(title: string): void
 }
 
 export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const { focused, focusSignal, onFocus } = props
+  const { settings } = useSettings()
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
+  const fitRef = useRef<FitAddon | null>(null)
   const searchRef = useRef<SearchAddon | null>(null)
   const ptyIdRef = useRef<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [pendingPaste, setPendingPaste] = useState<string | null>(null)
 
-  // Latest props for the once-only mount effect.
+  // Latest props/settings for the once-only mount effect.
   const propsRef = useRef(props)
   propsRef.current = props
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
 
   useEffect(() => {
     const container = containerRef.current
@@ -65,10 +49,10 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     const term = new Terminal({
       allowProposedApi: true,
       cursorBlink: true,
-      fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: 13,
+      fontFamily: settingsRef.current.fontFamily,
+      fontSize: settingsRef.current.fontSize,
       scrollback: 10000,
-      theme: DARK_THEME
+      theme: themeById(settingsRef.current.themeId).xterm
     })
     const fit = new FitAddon()
     const search = new SearchAddon()
@@ -84,6 +68,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     fit.fit()
     termRef.current = term
+    fitRef.current = fit
     searchRef.current = search
 
     term.attachCustomKeyEventHandler((event) => {
@@ -104,8 +89,25 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       }),
       term.onResize(({ cols, rows }) => {
         if (ptyIdRef.current) window.api.pty.resize(ptyIdRef.current, cols, rows)
+      }),
+      // Programs that emit OSC title sequences (ssh, configured shells) win
+      // over the process-name polling below — last writer wins is fine.
+      term.onTitleChange((title) => {
+        if (title.trim()) propsRef.current.onTitle(title.trim())
       })
     ]
+
+    // Multi-line pastes run each line immediately — intercept and confirm.
+    // Capture phase beats xterm's own textarea paste handler.
+    const onPaste = (event: ClipboardEvent): void => {
+      const text = event.clipboardData?.getData('text') ?? ''
+      if (/[\r\n]/.test(text)) {
+        event.preventDefault()
+        event.stopPropagation()
+        setPendingPaste(text)
+      }
+    }
+    container.addEventListener('paste', onPaste, true)
 
     const unsubscribers: Array<() => void> = []
 
@@ -128,6 +130,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
             if (id !== ptyId) return
             exited = true
             propsRef.current.onExited()
+          }),
+          window.api.pty.onTitle((id, title) => {
+            if (id === ptyId && title.trim()) propsRef.current.onTitle(title.trim())
           })
         )
       })
@@ -146,15 +151,27 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       disposed = true
       cancelAnimationFrame(rafId)
       observer.disconnect()
+      container.removeEventListener('paste', onPaste, true)
       for (const unsubscribe of unsubscribers) unsubscribe()
       for (const disposable of disposables) disposable.dispose()
       if (ptyIdRef.current && !exited) window.api.pty.kill(ptyIdRef.current)
       ptyIdRef.current = null
       termRef.current = null
+      fitRef.current = null
       searchRef.current = null
       term.dispose()
     }
   }, [])
+
+  // Apply settings changes to the live terminal.
+  useEffect(() => {
+    const term = termRef.current
+    if (!term) return
+    term.options.theme = themeById(settings.themeId).xterm
+    term.options.fontSize = settings.fontSize
+    term.options.fontFamily = settings.fontFamily
+    fitRef.current?.fit()
+  }, [settings])
 
   useEffect(() => {
     if (focused && !findOpen) termRef.current?.focus()
@@ -214,6 +231,64 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           </button>
         </div>
       )}
+      {pendingPaste !== null && (
+        <PasteGuard
+          text={pendingPaste}
+          onCancel={() => {
+            setPendingPaste(null)
+            termRef.current?.focus()
+          }}
+          onPaste={() => {
+            // term.paste respects bracketed-paste mode, so shells that
+            // support it still receive the text as one safe block.
+            termRef.current?.paste(pendingPaste)
+            setPendingPaste(null)
+            termRef.current?.focus()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PasteGuard({
+  text,
+  onPaste,
+  onCancel
+}: {
+  text: string
+  onPaste(): void
+  onCancel(): void
+}): ReactElement {
+  const lineCount = text.split(/\r\n|\r|\n/).filter((l) => l.length > 0).length
+  const preview = text.length > 600 ? `${text.slice(0, 600)}…` : text
+  return (
+    <div
+      className="modal-overlay"
+      onClick={onCancel}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel()
+      }}
+    >
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <span className="modal-title">Paste {lineCount} lines?</span>
+          <button className="icon-button" onClick={onCancel}>×</button>
+        </div>
+        <p className="paste-warning">
+          Multi-line pastes can start running before you review them — each newline acts
+          like pressing Enter.
+        </p>
+        <pre className="command-preview paste-preview">{preview}</pre>
+        <div className="form-actions">
+          <button autoFocus className="btn-ghost" onClick={onCancel}>
+            Cancel
+          </button>
+          <button className="btn-primary" onClick={onPaste}>
+            Paste anyway
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

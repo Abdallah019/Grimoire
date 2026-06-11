@@ -16,6 +16,8 @@ export const IPC = {
   PtyData: 'pty:data',
   // event: (id: string, exitCode: number)
   PtyExit: 'pty:exit',
+  // event: (id: string, title: string) — foreground process name or OSC title
+  PtyTitle: 'pty:title',
 
   // invoke: (kind: LibraryKind) => LibraryItemMap[kind][]
   LibraryList: 'library:list',
@@ -24,8 +26,26 @@ export const IPC = {
   // invoke: (kind: LibraryKind, id: string) => void
   LibraryDelete: 'library:delete',
 
+  // invoke: (kind: LibraryKind, id: string) => 'saved' | 'canceled'  (save-file dialog)
+  LibraryExport: 'library:export',
+  // invoke: (kind: LibraryKind) => number  (open-file dialog, returns imported count)
+  LibraryImport: 'library:import',
+
   // invoke: (itemId: string) => ItemValues
   ValuesGet: 'values:get',
   // invoke: (itemId: string, used: Record<string, string>) => void  (merges, updates last + history)
-  ValuesRecordUse: 'values:recordUse'
+  ValuesRecordUse: 'values:recordUse',
+
+  // invoke: (itemId: string) => void
+  UsageRecord: 'usage:record',
+  // invoke: () => UsageMap
+  UsageGet: 'usage:get',
+
+  // invoke: () => AppSettings
+  SettingsGet: 'settings:get',
+  // invoke: (patch: Partial<AppSettings>) => AppSettings
+  SettingsSet: 'settings:set',
+
+  // invoke: () => string[]  (recent shell history lines, deduped, most recent first)
+  HistoryRead: 'history:read'
 } as const

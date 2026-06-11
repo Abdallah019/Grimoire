@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { RunbookPanelProps } from '../contracts'
 import { extractPlaceholderKeys, fillCommand } from '../../../shared/types'
+import type { ItemValues } from '../../../shared/types'
 import '../library.css'
 
 type StepStatus = 'pending' | 'current' | 'done'
@@ -15,6 +16,29 @@ export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanel
   const [fillValues, setFillValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(keys.map((k) => [k, '']))
   )
+  // Last-used values pre-fill the form, same as snippet forms (history dropdowns too).
+  const [memory, setMemory] = useState<ItemValues>({})
+  const firstInputRef = useRef<HTMLInputElement>(null)
+  const loadedRef = useRef(false)
+
+  useEffect(() => {
+    if (loadedRef.current || keys.length === 0) return
+    loadedRef.current = true
+    void window.api.values.get(runbook.id).then((mem) => {
+      setMemory(mem)
+      setFillValues((prev) => {
+        const next = { ...prev }
+        for (const k of keys) {
+          if (!next[k]) next[k] = mem[k]?.last ?? ''
+        }
+        return next
+      })
+      setTimeout(() => {
+        firstInputRef.current?.select()
+        firstInputRef.current?.focus()
+      }, 0)
+    })
+  }, [runbook.id])
 
   const [currentIdx, setCurrentIdx] = useState(0)
   const [statuses, setStatuses] = useState<StepStatus[]>(() =>
@@ -71,18 +95,31 @@ export default function RunbookPanel({ runbook, actions, onClose }: RunbookPanel
           className="placeholder-form"
           onSubmit={(e) => { e.preventDefault(); void startChecklist() }}
         >
-          {keys.map((k) => (
-            <div key={k} className="field-row">
-              <label className="field-label" htmlFor={`rb-ph-${k}`}>{k}</label>
-              <input
-                id={`rb-ph-${k}`}
-                className="field-input"
-                value={fillValues[k] ?? ''}
-                onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
-                autoFocus={keys[0] === k}
-              />
-            </div>
-          ))}
+          {keys.map((k, i) => {
+            const history = memory[k] ? [memory[k].last, ...memory[k].history].filter(Boolean) : []
+            return (
+              <div key={k} className="field-row">
+                <label className="field-label" htmlFor={`rb-ph-${k}`}>{k}</label>
+                <input
+                  id={`rb-ph-${k}`}
+                  ref={i === 0 ? firstInputRef : undefined}
+                  className="field-input"
+                  list={history.length > 0 ? `rb-list-${k}` : undefined}
+                  value={fillValues[k] ?? ''}
+                  onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
+                  autoFocus={i === 0}
+                  autoComplete="off"
+                />
+                {history.length > 0 && (
+                  <datalist id={`rb-list-${k}`}>
+                    {history.map((v) => (
+                      <option key={v} value={v} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+            )
+          })}
           <div className="form-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn-primary">Start</button>

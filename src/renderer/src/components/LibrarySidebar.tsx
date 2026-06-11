@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { Connection, Runbook, Snippet } from '../../../shared/types'
 import type { LibrarySidebarProps } from '../contracts'
 import { useLibrary } from '../hooks/useLibrary'
+import HistoryPicker from './HistoryPicker'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
 import {
   ConnectionEditor,
@@ -13,7 +14,7 @@ import {
 import '../library.css'
 
 type EditTarget =
-  | { kind: 'snippet'; item?: Snippet }
+  | { kind: 'snippet'; item?: Partial<Snippet> }
   | { kind: 'runbook'; item?: Runbook }
   | { kind: 'connection'; item?: Connection }
 
@@ -49,6 +50,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
   const [confirming, setConfirming] = useState<DeleteTarget | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   // Sync foldersCollapsed to localStorage whenever it changes
   useEffect(() => {
@@ -70,8 +72,28 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   }
 
   const pickSnippet = (snippet: Snippet): void => {
+    void window.api.usage.record(snippet.id)
     const result = runSnippet(snippet, actions)
     if (result === 'needs-form') setSnippetForm(snippet)
+  }
+
+  const pickRunbook = (runbook: Runbook): void => {
+    void window.api.usage.record(runbook.id)
+    onStartRunbook(runbook)
+  }
+
+  const pickConnection = (connection: Connection): void => {
+    void window.api.usage.record(connection.id)
+    actions.openConnectionTab(connection)
+  }
+
+  const exportItem = (kind: 'snippets' | 'runbooks' | 'connections', id: string): void => {
+    void window.api.library.exportItem(kind, id)
+  }
+
+  const importItems = async (kind: 'snippets' | 'runbooks' | 'connections'): Promise<void> => {
+    const imported = await window.api.library.importItems(kind)
+    if (imported > 0) await lib.reload()
   }
 
   const deleteItem = async (target: DeleteTarget): Promise<void> => {
@@ -103,6 +125,20 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
+        extraActions={
+          <>
+            <button
+              className="icon-button"
+              title="New snippet from shell history"
+              onClick={() => setHistoryOpen(true)}
+            >🕘</button>
+            <button
+              className="icon-button"
+              title="Import snippets from JSON files"
+              onClick={() => void importItems('snippets')}
+            >⤓</button>
+          </>
+        }
       >
         {lib.snippets.length === 0 ? (
           <div className="section-empty">No snippets yet — add one to save a command.</div>
@@ -117,6 +153,11 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-name">{s.name}</div>
                 <div className="item-meta code">{s.command}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export to file"
+                    onClick={(e) => { e.stopPropagation(); exportItem('snippets', s.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -141,6 +182,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
+        extraActions={
+          <button
+            className="icon-button"
+            title="Import runbooks from JSON files"
+            onClick={() => void importItems('runbooks')}
+          >⤓</button>
+        }
       >
         {lib.runbooks.length === 0 ? (
           <div className="section-empty">No runbooks yet — add one to guide a procedure.</div>
@@ -151,10 +199,15 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             renderItem={(r) => (
-              <div key={r.id} className="library-item" onClick={() => onStartRunbook(r)}>
+              <div key={r.id} className="library-item" onClick={() => pickRunbook(r)}>
                 <div className="item-name">{r.name}</div>
                 <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export to file"
+                    onClick={(e) => { e.stopPropagation(); exportItem('runbooks', r.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -179,6 +232,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
+        extraActions={
+          <button
+            className="icon-button"
+            title="Import connections from JSON files"
+            onClick={() => void importItems('connections')}
+          >⤓</button>
+        }
       >
         {lib.connections.length === 0 ? (
           <div className="section-empty">No connections — add one to save a server.</div>
@@ -189,10 +249,15 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             renderItem={(c) => (
-              <div key={c.id} className="library-item" onClick={() => actions.openConnectionTab(c)}>
+              <div key={c.id} className="library-item" onClick={() => pickConnection(c)}>
                 <div className="item-name">{c.name}</div>
                 <div className="item-meta code">{c.host}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export to file"
+                    onClick={(e) => { e.stopPropagation(); exportItem('connections', c.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -250,6 +315,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onCancel={() => setEditing(null)}
           />
         </ItemEditorModal>
+      )}
+
+      {/* ---- New snippet from shell history ---- */}
+      {historyOpen && (
+        <HistoryPicker
+          onPick={(command) => {
+            setHistoryOpen(false)
+            setEditing({ kind: 'snippet', item: { command } })
+          }}
+          onClose={() => setHistoryOpen(false)}
+        />
       )}
 
       {/* ---- Delete confirm ---- */}
@@ -348,6 +424,7 @@ function Section({
   collapsed,
   onToggle,
   onAdd,
+  extraActions,
   children
 }: {
   title: string
@@ -355,6 +432,7 @@ function Section({
   collapsed: boolean | undefined
   onToggle(): void
   onAdd(): void
+  extraActions?: React.ReactNode
   children: React.ReactNode
 }): ReactElement {
   return (
@@ -365,6 +443,7 @@ function Section({
           <span className="section-title">{title}</span>
           <span className="section-count">{count}</span>
         </button>
+        {extraActions}
         <button className="icon-button" title={`New ${title.slice(0, -1).toLowerCase()}`} onClick={onAdd}>+</button>
       </div>
       {!collapsed && <div className="section-body">{children}</div>}
