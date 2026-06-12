@@ -416,6 +416,7 @@ function GroupedItems<T extends HasFolder>({
               onClick={() => onToggleFolder(sectionKind, folderName)}
             >
               <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
+              <span className="folder-icon">{isCollapsed ? '📁' : '📂'}</span>
               <span className="folder-name">{folderName}</span>
               <span className="section-count">{folderItems.length}</span>
             </button>

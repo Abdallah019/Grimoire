@@ -377,17 +377,29 @@
 
 .folder-row:hover { background: var(--bg); }
 
+.folder-icon {
+  font-size: 11px;
+  flex: none;
+  line-height: 1;
+}
+
 .folder-name {
   flex: 1;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--fg-dim);
+  font-weight: 600;
+  color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.folder-items .library-item { padding-left: 24px; }
+/* Containment must be visible: indent folder contents behind a guide line. */
+.folder-items {
+  margin-left: 17px;
+  border-left: 1px solid var(--border);
+}
+
+.folder-items .library-item { padding-left: 10px; }
 
 /* ---- Editors ---- */
 
