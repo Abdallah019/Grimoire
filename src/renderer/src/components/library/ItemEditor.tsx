@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
 import type { Connection, Runbook, RunbookStep, Snippet } from '../../../../shared/types'
-import { extractPlaceholderKeys } from '../../../../shared/types'
+import { CONNECTION_COLORS, extractPlaceholderKeys } from '../../../../shared/types'
 import '../../library.css'
 
 /**
@@ -258,6 +258,8 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
   const [name, setName] = useState(initial?.name ?? '')
   const [folder, setFolder] = useState(initial?.folder ?? '')
   const [host, setHost] = useState(initial?.host ?? '')
+  const [color, setColor] = useState(initial?.color ?? '')
+  const [sshOptions, setSshOptions] = useState(initial?.sshOptions ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -278,7 +280,9 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
           id: initial?.id ?? '',
           name: name.trim(),
           folder: folder.trim() || undefined,
-          host: host.trim()
+          host: host.trim(),
+          color: color || undefined,
+          sshOptions: sshOptions.trim() || undefined
         }),
       setSaving,
       setError
@@ -303,9 +307,34 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
       </datalist>
       <label className="field-label">
         Host <span className="required">*</span>
-        <span className="field-hint"> — anything valid after <code>ssh </code>, e.g. user@10.0.0.5 or a ~/.ssh/config alias</span>
+        <span className="field-hint"> — anything valid after <code>ssh </code>, e.g. user@10.0.0.5, a ~/.ssh/config alias, or with <code>&#123;&#123;placeholders&#125;&#125;</code></span>
       </label>
       <input className="field-input code-input" value={host} onChange={(e) => setHost(e.target.value)} required placeholder="user@10.0.0.5" />
+      <label className="field-label">
+        SSH options
+        <span className="field-hint"> — extra ssh args, e.g. <code>-p 2222 -L 8080:localhost:80 -J bastion</code></span>
+      </label>
+      <input
+        className="field-input code-input"
+        value={sshOptions}
+        onChange={(e) => setSshOptions(e.target.value)}
+        placeholder="-p 2222 -L 8080:localhost:80"
+      />
+      <label className="field-label">Color <span className="field-hint"> — tints this server's tab (e.g. red for production)</span></label>
+      <div className="color-swatches">
+        {CONNECTION_COLORS.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className={`color-swatch${color === c.value ? ' selected' : ''}${c.value ? '' : ' none'}`}
+            style={c.value ? { background: c.value } : undefined}
+            title={c.id}
+            onClick={() => setColor(c.value)}
+          >
+            {c.value ? '' : '∅'}
+          </button>
+        ))}
+      </div>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>

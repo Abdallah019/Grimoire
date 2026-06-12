@@ -41,9 +41,24 @@ export interface Connection {
   id: string
   name: string
   folder?: string
-  /** Passed verbatim as the argument(s) to `ssh`, e.g. "user@10.0.0.5" or a ~/.ssh/config alias. */
+  /** Passed as the ssh destination, e.g. "user@10.0.0.5" or a ~/.ssh/config alias. May contain {{placeholders}}. */
   host: string
+  /** Optional accent color (CSS color) tinting this connection's tab + pane border. */
+  color?: string
+  /** Extra ssh arguments, e.g. "-p 2222 -L 8080:localhost:80 -J bastion". */
+  sshOptions?: string
 }
+
+/** Small fixed palette offered for Connection.color (prod=red, etc.). */
+export const CONNECTION_COLORS: ReadonlyArray<{ id: string; value: string }> = [
+  { id: 'none', value: '' },
+  { id: 'red', value: '#f7768e' },
+  { id: 'green', value: '#9ece6a' },
+  { id: 'yellow', value: '#e0af68' },
+  { id: 'blue', value: '#7aa2f7' },
+  { id: 'magenta', value: '#bb9af7' },
+  { id: 'cyan', value: '#7dcfff' }
+]
 
 export type LibraryKind = 'snippets' | 'runbooks' | 'connections'
 
@@ -104,6 +119,8 @@ export interface PtyCreateOptions {
   rows: number
   /** When set, the pty runs `ssh <sshHost>` instead of the default local shell. */
   sshHost?: string
+  /** Raw extra ssh arguments (parsed in main), e.g. "-p 2222 -L 8080:localhost:80". */
+  sshOptions?: string
   /** Starting directory for the pty; falls back to homedir() when omitted. */
   cwd?: string
 }

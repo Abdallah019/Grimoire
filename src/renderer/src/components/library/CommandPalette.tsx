@@ -3,6 +3,7 @@ import type { ChangeEvent, KeyboardEvent, ReactElement } from 'react'
 import type { Connection, Runbook, Snippet, UsageMap } from '../../../../shared/types'
 import type { CommandPaletteProps } from '../../contracts'
 import { useLibrary } from '../../hooks/useLibrary'
+import { extractPlaceholderKeys } from '../../../../shared/types'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
 import { score } from '../../lib/search'
 import '../../library.css'
@@ -11,6 +12,19 @@ type PickTarget =
   | { kind: 'snippet'; item: Snippet }
   | { kind: 'runbook'; item: Runbook }
   | { kind: 'connection'; item: Connection }
+  | { kind: 'adhoc'; host: string }
+
+/** Detect an ssh destination typed directly into the palette (gap 15). */
+function looksLikeSshTarget(query: string): string | null {
+  let host = query.trim()
+  if (!host) return null
+  if (/^ssh\s+/i.test(host)) host = host.replace(/^ssh\s+/i, '').trim()
+  if (!host || /\s/.test(host)) return null
+  // user@host, or a dotted hostname — avoids matching ordinary search words.
+  if (/^[\w.-]+@[\w.-]+$/.test(host)) return host
+  if (/^[\w.-]+$/.test(host) && host.includes('.')) return host
+  return null
+}
 
 interface ResultItem {
   key: string
@@ -70,16 +84,33 @@ export default function CommandPalette({
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
+  const [connForm, setConnForm] = useState<Connection | null>(null)
   const [usage, setUsage] = useState<UsageMap>({})
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const results = search(query, lib, usage)
+  const baseResults = search(query, lib, usage)
+  const adhocHost = looksLikeSshTarget(query)
+  // Offer ad-hoc connect unless an existing connection already uses that host.
+  const results: ResultItem[] =
+    adhocHost && !lib.connections.some((c) => c.host === adhocHost)
+      ? [
+          {
+            key: 'adhoc',
+            id: 'adhoc',
+            label: `Connect to ${adhocHost}`,
+            meta: 'ad-hoc ssh',
+            target: { kind: 'adhoc', host: adhocHost }
+          },
+          ...baseResults
+        ]
+      : baseResults
 
   useEffect(() => {
     if (open) {
       setQuery('')
       setActiveIndex(0)
       setSnippetForm(null)
+      setConnForm(null)
       void window.api.usage.get().then(setUsage)
       setTimeout(() => inputRef.current?.focus(), 0)
     }
@@ -92,9 +123,20 @@ export default function CommandPalette({
   if (!open) return null
 
   const pick = (target: PickTarget): void => {
+    if (target.kind === 'adhoc') {
+      // One-off ssh to a host that isn't in the library yet.
+      actions.openConnectionTab({ id: '', name: target.host, host: target.host })
+      onClose()
+      return
+    }
     // Snippets and runbooks record usage when they actually execute (form
     // submit / runbook start); opening a connection is itself the use.
     if (target.kind === 'connection') {
+      // A host with {{placeholders}} must be filled before connecting (gap 15).
+      if (extractPlaceholderKeys(target.item.host).length > 0) {
+        setConnForm(target.item)
+        return
+      }
       void window.api.usage.record(target.item.id)
       actions.openConnectionTab(target.item)
       onClose()
@@ -141,6 +183,22 @@ export default function CommandPalette({
         itemId={snippetForm.id}
         actions={actions}
         onClose={() => { setSnippetForm(null); onClose() }}
+      />
+    )
+  }
+
+  if (connForm) {
+    return (
+      <PlaceholderForm
+        command={connForm.host}
+        itemId={connForm.id}
+        actions={actions}
+        submitLabel="Connect"
+        onComplete={(filledHost) => {
+          void window.api.usage.record(connForm.id)
+          actions.openConnectionTab({ ...connForm, host: filledHost })
+        }}
+        onClose={() => { setConnForm(null); onClose() }}
       />
     )
   }

@@ -40,7 +40,7 @@ export interface WorkspaceSnapshot {
     title: string
     broadcastInput: boolean
     activeSessionIndex: number
-    sessions: Array<{ title: string; sshHost?: string; cwd?: string }>
+    sessions: Array<{ title: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string }>
   }>
   activeTabIndex: number
 }

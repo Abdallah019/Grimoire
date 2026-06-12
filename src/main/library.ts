@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
-import type { LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
+import type { Connection, LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
 import { atomicWrite } from './jsonStore'
 
 const KINDS: readonly string[] = ['snippets', 'runbooks', 'connections']
@@ -811,4 +812,54 @@ export async function importItems(win: BrowserWindow | null): Promise<number> {
     }
   }
   return imported
+}
+
+/**
+ * Import hosts from ~/.ssh/config as Connections (gap 17). Each non-wildcard
+ * `Host` alias becomes a connection whose host is the alias (ssh resolves it
+ * via the config). Existing connections with the same host are skipped.
+ */
+export async function importSshConfig(): Promise<number> {
+  let text: string
+  try {
+    text = await readFile(join(homedir(), '.ssh', 'config'), 'utf8')
+  } catch {
+    return 0
+  }
+  const existingHosts = new Set((await list('connections')).map((c) => c.host))
+  let imported = 0
+  let pendingHostName: string | undefined
+
+  // Each "Host x" line opens a block; HostName (if any) is a useful folder hint.
+  const aliases: Array<{ alias: string }> = []
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const hostMatch = trimmed.match(/^Host\s+(.+)$/i)
+    if (hostMatch) {
+      for (const alias of hostMatch[1].split(/\s+/)) {
+        if (alias && !alias.includes('*') && !alias.includes('?')) aliases.push({ alias })
+      }
+      pendingHostName = undefined
+    }
+  }
+
+  for (const { alias } of aliases) {
+    if (existingHosts.has(alias)) continue
+    const conn: Connection = { id: '', name: alias, host: alias, folder: 'SSH config' }
+    await save('connections', conn)
+    existingHosts.add(alias)
+    imported++
+  }
+  void pendingHostName
+  return imported
+}
+
+/** Open a file picker and return the chosen path (for building scp commands). */
+export async function pickFile(win: BrowserWindow | null): Promise<string> {
+  const options = { properties: ['openFile'] as Array<'openFile'> }
+  const result = win
+    ? await dialog.showOpenDialog(win, options)
+    : await dialog.showOpenDialog(options)
+  return result.canceled ? '' : (result.filePaths[0] ?? '')
 }

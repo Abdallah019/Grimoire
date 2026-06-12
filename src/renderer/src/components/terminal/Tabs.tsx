@@ -5,6 +5,8 @@ interface TabEntry {
   title: string
   hasActivity: boolean
   broadcastInput: boolean
+  /** Connection accent color, if this tab is an ssh connection (gap 4). */
+  color?: string
 }
 
 interface TabsProps {
@@ -24,6 +26,7 @@ export default function Tabs({ tabs, activeTabId, onSelect, onClose, onToggleBro
           role="tab"
           aria-selected={tab.id === activeTabId}
           className={`tab${tab.id === activeTabId ? ' active' : ''}${tab.hasActivity ? ' has-activity' : ''}${tab.broadcastInput ? ' broadcasting' : ''}`}
+          style={tab.color ? { borderTop: `2px solid ${tab.color}` } : undefined}
           onMouseDown={(event) => {
             if (event.button === 0) onSelect(tab.id)
           }}
@@ -31,6 +34,7 @@ export default function Tabs({ tabs, activeTabId, onSelect, onClose, onToggleBro
             if (event.button === 1) onClose(tab.id)
           }}
         >
+          {tab.color && <span className="tab-color-dot" style={{ background: tab.color }} />}
           {tab.hasActivity && <span className="tab-activity-dot" title="New output" />}
           <span className="tab-title">{tab.title}</span>
           {tab.broadcastInput && (

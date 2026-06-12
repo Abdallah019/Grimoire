@@ -90,5 +90,10 @@ export const IPC = {
   // invoke: (text: string) => void  (write to OS clipboard; renderer clipboard is permission-denied)
   ClipboardWrite: 'clipboard:write',
   // invoke: () => string  (read OS clipboard text)
-  ClipboardRead: 'clipboard:read'
+  ClipboardRead: 'clipboard:read',
+
+  // invoke: () => number  (parse ~/.ssh/config into Connections; returns count imported)
+  LibraryImportSshConfig: 'library:importSshConfig',
+  // invoke: () => string  (open-file dialog, returns chosen path or '')
+  DialogPickFile: 'dialog:pickFile'
 } as const

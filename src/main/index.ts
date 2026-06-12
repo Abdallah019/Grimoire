@@ -219,6 +219,13 @@ function registerIpc(): void {
     if (typeof text === 'string') clipboard.writeText(text)
   })
   handle(IPC.ClipboardRead, () => clipboard.readText())
+
+  // Gap 17: import hosts from ~/.ssh/config as Connections
+  handle(IPC.LibraryImportSshConfig, () => library.importSshConfig())
+  // Gap 25: pick a local file to build an scp command from
+  handle(IPC.DialogPickFile, (event) =>
+    library.pickFile(BrowserWindow.fromWebContents(event.sender))
+  )
 }
 
 /**

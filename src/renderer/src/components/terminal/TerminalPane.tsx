@@ -12,7 +12,7 @@ import { themeById } from '../../lib/themes'
 import { useSettings } from '../../hooks/useSettings'
 
 interface TerminalPaneProps {
-  session: { key: string; sshHost?: string; cwd?: string }
+  session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string }
   focused: boolean
   /** True when this pane's TAB is the active tab (false for any background tab). */
   tabActive: boolean
@@ -181,6 +181,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         cols: term.cols,
         rows: term.rows,
         sshHost: propsRef.current.session.sshHost,
+        sshOptions: propsRef.current.session.sshOptions,
         cwd: propsRef.current.session.cwd
       })
       .then((ptyId) => {
@@ -326,7 +327,12 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   }
 
   return (
-    <div className={`terminal-pane${focused ? ' focused' : ''}`} onMouseDownCapture={onFocus}>
+    <div
+      className={`terminal-pane${focused ? ' focused' : ''}`}
+      onMouseDownCapture={onFocus}
+      // Per-connection color: a left border so prod/dev tabs are unmistakable (gap 4).
+      style={props.session.color ? { borderLeft: `2px solid ${props.session.color}` } : undefined}
+    >
       <div ref={containerRef} className="terminal-host" />
       {findOpen && (
         <div className="find-bar">

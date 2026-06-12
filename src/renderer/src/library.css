@@ -855,3 +855,33 @@
 .checkbox-row input[type='checkbox'] {
   accent-color: var(--accent);
 }
+
+/* ---- connection color swatches (Batch D) ---- */
+
+.color-swatches {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.color-swatch.none {
+  background: var(--bg);
+}
+
+.color-swatch.selected {
+  border-color: var(--fg);
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--fg);
+}

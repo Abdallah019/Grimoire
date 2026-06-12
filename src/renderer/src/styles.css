@@ -336,3 +336,10 @@ body {
   background: var(--border);
   color: var(--fg);
 }
+
+.tab-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}

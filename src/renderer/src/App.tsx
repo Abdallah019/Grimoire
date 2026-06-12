@@ -47,6 +47,12 @@ function tabTitle(tab: TabState): string {
   return session?.title || tab.title
 }
 
+/** Tab accent color: the focused session's connection color, if any. */
+function tabColor(tab: TabState): string | undefined {
+  const session = tab.sessions.find((s) => s.key === tab.activeSession)
+  return session?.color
+}
+
 export default function App(): ReactElement {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initWorkspace)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -271,7 +277,13 @@ export default function App(): ReactElement {
           ☰
         </button>
         <Tabs
-          tabs={tabs.map((t) => ({ id: t.id, title: tabTitle(t), hasActivity: t.hasActivity, broadcastInput: t.broadcastInput }))}
+          tabs={tabs.map((t) => ({
+            id: t.id,
+            title: tabTitle(t),
+            hasActivity: t.hasActivity,
+            broadcastInput: t.broadcastInput,
+            color: tabColor(t)
+          }))}
           activeTabId={activeTabId}
           onSelect={(tabId) => dispatch({ type: 'select-tab', tabId })}
           onClose={closeTab}

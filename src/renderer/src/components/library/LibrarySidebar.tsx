@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { ReactElement } from 'react'
 import type { Connection, Runbook, Snippet } from '../../../../shared/types'
+import { extractPlaceholderKeys } from '../../../../shared/types'
 import type { LibrarySidebarProps } from '../../contracts'
 import { useLibrary } from '../../hooks/useLibrary'
 import HistoryPicker from './HistoryPicker'
@@ -49,6 +50,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [foldersCollapsed, setFoldersCollapsed] = useState<Record<string, boolean>>(loadFolderCollapsed)
   const [editing, setEditing] = useState<EditTarget | null>(null)
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
+  const [connForm, setConnForm] = useState<Connection | null>(null)
   const [confirming, setConfirming] = useState<DeleteTarget | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [conflictMsg, setConflictMsg] = useState<string | null>(null)
@@ -85,8 +87,26 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   }
 
   const pickConnection = (connection: Connection): void => {
+    // A host with {{placeholders}} must be filled before connecting (gap 15).
+    if (extractPlaceholderKeys(connection.host).length > 0) {
+      setConnForm(connection)
+      return
+    }
     void window.api.usage.record(connection.id)
     actions.openConnectionTab(connection)
+  }
+
+  // Build an scp command from a picked local file and type it for review (gap 25).
+  const sendFile = async (connection: Connection): Promise<void> => {
+    const path = await window.api.dialog.pickFile()
+    if (!path) return
+    const quoted = /\s/.test(path) ? `"${path}"` : path
+    actions.typeIntoActiveTerminal(`scp ${quoted} ${connection.host}:~/`)
+  }
+
+  const importSshConfig = async (): Promise<void> => {
+    const n = await window.api.library.importSshConfig()
+    if (n > 0) await lib.reload()
   }
 
   const deleteItem = async (target: DeleteTarget): Promise<void> => {
@@ -269,6 +289,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
+        extraActions={
+          <button
+            className="icon-button"
+            title="Import hosts from ~/.ssh/config"
+            onClick={() => void importSshConfig()}
+          >⤓</button>
+        }
       >
         {lib.connections.length === 0 ? (
           <div className="section-empty">No connections — add one to save a server.</div>
@@ -284,6 +311,11 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-name">{c.name}</div>
                 <div className="item-meta code">{c.host}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Send a file to this host (builds an scp command)"
+                    onClick={(e) => { e.stopPropagation(); void sendFile(c) }}
+                  >📤</button>
                   <button
                     className="icon-button item-btn"
                     title="Export"
@@ -326,6 +358,21 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           itemId={snippetForm.id}
           actions={actions}
           onClose={() => setSnippetForm(null)}
+        />
+      )}
+
+      {/* ---- Connection host with placeholders ---- */}
+      {connForm && (
+        <PlaceholderForm
+          command={connForm.host}
+          itemId={connForm.id}
+          actions={actions}
+          submitLabel="Connect"
+          onComplete={(filledHost) => {
+            void window.api.usage.record(connForm.id)
+            actions.openConnectionTab({ ...connForm, host: filledHost })
+          }}
+          onClose={() => setConnForm(null)}
         />
       )}
 

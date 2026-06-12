@@ -83,8 +83,14 @@ export interface RendererApi {
     restoreFromTrash(trashId: string): Promise<void>
     /** List files that failed to parse/validate during the last list() call. */
     getSkippedFiles(): Promise<SkippedFile[]>
+    /** Import hosts from ~/.ssh/config as connections; returns count imported. */
+    importSshConfig(): Promise<number>
     /** Subscribe to external-change notifications (fs.watch, debounced). Returns unsubscribe fn. */
     onChanged(listener: () => void): () => void
+  }
+  dialog: {
+    /** Open a file picker; returns the chosen absolute path or '' if canceled. */
+    pickFile(): Promise<string>
   }
   values: {
     get(itemId: string): Promise<ItemValues>

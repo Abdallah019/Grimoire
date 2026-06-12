@@ -10,6 +10,13 @@ interface PlaceholderFormProps {
   itemId: string
   actions: TerminalActions
   onClose(): void
+  /** Submit label override (default "Type command"). */
+  submitLabel?: string
+  /**
+   * When provided, the filled string is handed back instead of being typed
+   * into the terminal — used for connection hosts with placeholders.
+   */
+  onComplete?(filled: string, values: Record<string, string>): void
 }
 
 interface FieldState {
@@ -22,7 +29,9 @@ export default function PlaceholderForm({
   command,
   itemId,
   actions,
-  onClose
+  onClose,
+  submitLabel,
+  onComplete
 }: PlaceholderFormProps): ReactElement {
   const [fields, setFields] = useState<FieldState[]>(() =>
     extractPlaceholderKeys(command).map((k) => ({ key: k, value: '', history: [] }))
@@ -72,6 +81,13 @@ export default function PlaceholderForm({
     const values: Record<string, string> = {}
     for (const f of fields) values[f.key] = f.value
     const filled = fillCommand(command, values)
+    // Connection-host mode: hand the filled value back, don't type it.
+    if (onComplete) {
+      await window.api.values.recordUse(itemId, values)
+      onComplete(filled, values)
+      onClose()
+      return
+    }
     // ADR 0002: typed verbatim, NO trailing newline — the user presses Enter.
     const result = actions.typeIntoActiveTerminal(filled)
     if (result === 'none') {
@@ -127,7 +143,7 @@ export default function PlaceholderForm({
               Cancel
             </button>
             <button type="submit" className="btn-primary">
-              Type command
+              {submitLabel ?? 'Type command'}
             </button>
           </div>
         </form>

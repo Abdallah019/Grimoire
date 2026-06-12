@@ -59,7 +59,11 @@ const api: RendererApi = {
     listTrash: () => ipcRenderer.invoke(IPC.LibraryTrashList),
     restoreFromTrash: (trashId) => ipcRenderer.invoke(IPC.LibraryTrashRestore, trashId),
     getSkippedFiles: () => ipcRenderer.invoke(IPC.LibrarySkippedFiles),
+    importSshConfig: () => ipcRenderer.invoke(IPC.LibraryImportSshConfig),
     onChanged: (listener) => subscribe<[]>(IPC.LibraryChanged, listener)
+  },
+  dialog: {
+    pickFile: () => ipcRenderer.invoke(IPC.DialogPickFile)
   },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),

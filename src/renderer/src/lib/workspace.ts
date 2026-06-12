@@ -8,6 +8,10 @@ export interface SessionDesc {
   id: string | null
   /** When set, the pty runs `ssh <sshHost>` instead of the local shell. */
   sshHost?: string
+  /** Extra ssh args for this connection (port-forwards, -p, …). */
+  sshOptions?: string
+  /** Accent color from the connection (tints tab + pane border). */
+  color?: string
   /** Starting directory for local shell sessions. */
   cwd?: string
   title: string
@@ -49,12 +53,19 @@ export type WorkspaceAction =
 
 const uid = (): string => crypto.randomUUID()
 
-function makeSession(title: string, sshHost?: string, cwd?: string): SessionDesc {
-  return { key: uid(), id: null, sshHost, cwd, title }
+interface SessionInit {
+  sshHost?: string
+  sshOptions?: string
+  color?: string
+  cwd?: string
+}
+
+function makeSession(title: string, init: SessionInit = {}): SessionDesc {
+  return { key: uid(), id: null, title, ...init }
 }
 
 function makeShellTab(cwd?: string): TabState {
-  const session = makeSession('Shell', undefined, cwd)
+  const session = makeSession('Shell', { cwd })
   return { id: uid(), title: 'Shell', sessions: [session], activeSession: session.key, hasActivity: false, broadcastInput: false }
 }
 
@@ -71,7 +82,13 @@ export function serializeWorkspace(state: WorkspaceState): WorkspaceSnapshot {
       title: t.title,
       broadcastInput: t.broadcastInput,
       activeSessionIndex: Math.max(0, t.sessions.findIndex((s) => s.key === t.activeSession)),
-      sessions: t.sessions.map((s) => ({ title: s.title, sshHost: s.sshHost, cwd: s.cwd }))
+      sessions: t.sessions.map((s) => ({
+        title: s.title,
+        sshHost: s.sshHost,
+        sshOptions: s.sshOptions,
+        color: s.color,
+        cwd: s.cwd
+      }))
     }))
   }
 }
@@ -82,7 +99,14 @@ export function restoreWorkspace(snap: WorkspaceSnapshot): WorkspaceState | null
   const tabs: TabState[] = snap.tabs
     .filter((t) => t.sessions?.length)
     .map((t) => {
-      const sessions = t.sessions.map((s) => makeSession(s.title || 'Shell', s.sshHost, s.cwd))
+      const sessions = t.sessions.map((s) =>
+        makeSession(s.title || 'Shell', {
+          sshHost: s.sshHost,
+          sshOptions: s.sshOptions,
+          color: s.color,
+          cwd: s.cwd
+        })
+      )
       const activeIdx = Math.min(Math.max(0, t.activeSessionIndex), sessions.length - 1)
       return {
         id: uid(),
@@ -116,7 +140,11 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return { tabs: [...state.tabs, tab], activeTabId: tab.id }
     }
     case 'open-connection': {
-      const session = makeSession(action.connection.name, action.connection.host)
+      const session = makeSession(action.connection.name, {
+        sshHost: action.connection.host,
+        sshOptions: action.connection.sshOptions,
+        color: action.connection.color
+      })
       const tab: TabState = {
         id: uid(),
         title: action.connection.name,
@@ -173,7 +201,12 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       if (!tab || tab.sessions.length >= 2) return state
       const focused = tab.sessions.find((s) => s.key === tab.activeSession) ?? tab.sessions[0]
       // The new pane targets the same host as the one being split.
-      const session = makeSession(focused.title, focused.sshHost, action.cwd)
+      const session = makeSession(focused.title, {
+        sshHost: focused.sshHost,
+        sshOptions: focused.sshOptions,
+        color: focused.color,
+        cwd: action.cwd
+      })
       return {
         ...state,
         tabs: state.tabs.map((t) =>

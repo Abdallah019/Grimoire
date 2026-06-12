@@ -11,6 +11,16 @@ function defaultShell(): string {
   return process.env.SHELL || '/bin/bash'
 }
 
+/** Split an ssh-options string into argv, honoring simple single/double quotes. */
+function tokenizeArgs(raw: string | undefined): string[] {
+  if (!raw || !raw.trim()) return []
+  const out: string[] = []
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(raw)) !== null) out.push(m[1] ?? m[2] ?? m[3])
+  return out
+}
+
 export class PtyManager {
   private readonly ptys = new Map<string, pty.IPty>()
   private readonly titleTimers = new Map<string, NodeJS.Timeout>()
@@ -29,9 +39,12 @@ export class PtyManager {
       opts = { ...opts, sshHost: host }
     }
     // ADR 0002: connections run the system `ssh` binary; no SSH library, no credentials.
-    // "--" makes ssh treat the value strictly as a destination, never an option.
+    // Extra options (port-forwards, -p, -J…) come first; "--" then makes ssh treat
+    // the value strictly as a destination, never an option.
     const file = opts.sshHost ? 'ssh' : defaultShell()
-    const args = opts.sshHost ? ['--', opts.sshHost] : []
+    const args = opts.sshHost
+      ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
+      : []
     const proc = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: opts.cols,
