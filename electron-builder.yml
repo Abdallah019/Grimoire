@@ -1,5 +1,5 @@
-appId: dev.abdullah.terminal
-productName: Terminal
+appId: dev.abdullah.grimoire
+productName: Grimoire
 directories:
   output: dist
 files:

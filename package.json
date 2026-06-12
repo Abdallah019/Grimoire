@@ -1,8 +1,8 @@
 {
-  "name": "terminal",
-  "productName": "Terminal",
-  "version": "0.1.0",
-  "description": "Cross-platform terminal with a Snippet & Runbook library",
+  "name": "grimoire",
+  "productName": "Grimoire",
+  "version": "0.2.0",
+  "description": "Cross-platform terminal with a Snippet & Runbook library (a spellbook for your shell)",
   "main": "./out/main/index.js",
   "private": true,
   "author": "Abdullah",

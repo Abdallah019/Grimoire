@@ -1,4 +1,4 @@
-# Terminal
+# Grimoire
 
 A cross-platform desktop terminal (Windows/macOS/Linux) used as a daily driver, whose
 differentiator is a built-in library of saved, parameterized commands and guided

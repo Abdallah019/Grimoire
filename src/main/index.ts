@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { BrowserWindow, Menu, app, ipcMain, session } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
@@ -13,6 +14,30 @@ import * as values from './values'
 const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
 const trustedSenders = new WeakSet<WebContents>()
+
+/**
+ * The app was renamed Terminal → Grimoire, which moves the userData path.
+ * Carry the user's library and state across, once, before any store loads.
+ * Only our own subdirectories are moved — never a foreign "Terminal" folder.
+ */
+function migrateLegacyUserData(): void {
+  try {
+    const current = app.getPath('userData')
+    const legacy = join(dirname(current), 'Terminal')
+    if (legacy === current) return
+    for (const sub of ['library', 'state']) {
+      const from = join(legacy, sub)
+      const to = join(current, sub)
+      if (existsSync(from) && !existsSync(to)) {
+        mkdirSync(current, { recursive: true })
+        renameSync(from, to)
+      }
+    }
+  } catch {
+    // best-effort: a failed migration must never block startup
+  }
+}
+migrateLegacyUserData()
 
 // Generous: a confirmed paste arrives as ONE write, so this must comfortably
 // exceed any realistic paste while still bounding a runaway sender.

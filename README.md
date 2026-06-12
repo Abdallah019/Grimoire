@@ -1,4 +1,4 @@
-# Terminal
+# Grimoire
 
 A cross-platform desktop terminal (macOS / Windows / Linux) whose differentiator is a
 built-in **library** of saved, parameterized commands and guided procedures:
