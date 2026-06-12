@@ -29,6 +29,7 @@ import {
 } from './lib/persist'
 import { useSettings } from './hooks/useSettings'
 import { useLibrary } from './hooks/useLibrary'
+import { useT } from './lib/i18n'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
 function initWorkspace(): ReturnType<typeof initialWorkspace> {
@@ -71,6 +72,13 @@ export default function App(): ReactElement {
   const [, bumpTypers] = useState(0)
   const { settings } = useSettings()
   const lib = useLibrary()
+  const { t } = useT()
+
+  // Language drives document direction (gap 42): Arabic switches to RTL.
+  useEffect(() => {
+    document.documentElement.lang = settings.language
+    document.documentElement.dir = settings.language === 'ar' ? 'rtl' : 'ltr'
+  }, [settings.language])
 
   useEffect(() => {
     if (!notice) return undefined
@@ -273,7 +281,8 @@ export default function App(): ReactElement {
       <header className="topbar">
         <button
           className="icon-button"
-          title={`Toggle library (${modLabel}B)`}
+          aria-label={t('topbar.library', 'Toggle library')}
+          title={`${t('topbar.library', 'Toggle library')} (${modLabel}B)`}
           onClick={() => setSidebarOpen((open) => !open)}
         >
           ☰
@@ -293,14 +302,16 @@ export default function App(): ReactElement {
         />
         <button
           className="icon-button"
-          title={`New tab (${modLabel}T)`}
+          aria-label={t('topbar.newTab', 'New tab')}
+          title={`${t('topbar.newTab', 'New tab')} (${modLabel}T)`}
           onClick={() => void getActiveCwd().then((cwd) => dispatch({ type: 'new-tab', cwd }))}
         >
           +
         </button>
         <button
           className="icon-button settings-button"
-          title="Settings"
+          aria-label={t('topbar.settings', 'Settings')}
+          title={t('topbar.settings', 'Settings')}
           onClick={() => setSettingsOpen(true)}
         >
           ⚙

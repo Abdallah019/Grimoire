@@ -421,7 +421,7 @@ function PasteGuard({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">Paste {lineCount} lines?</span>
-          <button className="icon-button" onClick={onCancel}>×</button>
+          <button className="icon-button" aria-label="Close" onClick={onCancel}>×</button>
         </div>
         <p className="paste-warning">
           Multi-line pastes can start running before you review them — each newline acts

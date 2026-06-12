@@ -248,8 +248,8 @@ export default function CommandPalette({
                   if (e.button === 0) pick(item.target)
                 }}
               >
-                <span className="palette-label">{item.label}</span>
-                <span className="palette-meta">{item.meta}</span>
+                <span className="palette-label" dir="auto">{item.label}</span>
+                <span className="palette-meta" dir="auto">{item.meta}</span>
                 <span className="palette-kind">{item.target.kind}</span>
               </li>
             ))}

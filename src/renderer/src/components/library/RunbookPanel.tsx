@@ -156,8 +156,8 @@ export default function RunbookPanel({
     return (
       <div className="runbook-panel">
         <div className="runbook-header">
-          <span className="runbook-title">{runbook.name}</span>
-          <button className="icon-button" onClick={onClose}>×</button>
+          <span className="runbook-title" dir="auto">{runbook.name}</span>
+          <button className="icon-button" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <p className="runbook-desc">Fill placeholders once — they apply to every step.</p>
         <form
@@ -220,8 +220,8 @@ export default function RunbookPanel({
   return (
     <div className="runbook-panel">
       <div className="runbook-header">
-        <span className="runbook-title">{runbook.name}</span>
-        <button className="icon-button" onClick={handleClose}>×</button>
+        <span className="runbook-title" dir="auto">{runbook.name}</span>
+        <button className="icon-button" aria-label="Close" onClick={handleClose}>×</button>
       </div>
       {/* Commands type into whichever terminal is focused — make that visible,
           so a closed tab can't silently retarget the runbook (ADR 0002). */}
@@ -251,12 +251,12 @@ export default function RunbookPanel({
                 {mark}
               </button>
               <div className="step-body">
-                <div className="step-title">{step.title}</div>
+                <div className="step-title" dir="auto">{step.title}</div>
                 {isCurrent && step.note && (
                   <div className="step-note">{step.note}</div>
                 )}
                 {isCurrent && filledCmd && (
-                  <pre className="step-command">{filledCmd}</pre>
+                  <pre className="step-command" dir="auto">{filledCmd}</pre>
                 )}
                 {isCurrent && (
                   <div className="step-buttons">

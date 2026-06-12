@@ -137,6 +137,8 @@ export interface AppSettings {
   rightClickPaste: boolean
   /** Reopen the previous tabs/connections on launch. */
   restoreTabsOnLaunch: boolean
+  /** UI language; 'ar' switches the interface to Arabic + RTL (gap 42). */
+  language: 'en' | 'ar'
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -147,7 +149,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   summonHotkey: 'CommandOrControl+Shift+`',
   copyOnSelect: false,
   rightClickPaste: false,
-  restoreTabsOnLaunch: true
+  restoreTabsOnLaunch: true,
+  language: 'en'
 }
 
 export interface PtyCreateOptions {

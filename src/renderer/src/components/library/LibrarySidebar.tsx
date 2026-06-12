@@ -4,6 +4,8 @@ import type { Connection, Runbook, Snippet } from '../../../../shared/types'
 import { extractPlaceholderKeys } from '../../../../shared/types'
 import type { LibrarySidebarProps } from '../../contracts'
 import { useLibrary } from '../../hooks/useLibrary'
+import { matches } from '../../lib/search'
+import { useT } from '../../lib/i18n'
 import HistoryPicker from './HistoryPicker'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
 import {
@@ -46,6 +48,14 @@ function saveFolderCollapsed(state: Record<string, boolean>): void {
 
 export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySidebarProps): ReactElement {
   const lib = useLibrary()
+  const { t } = useT()
+  // Activate a clickable row from the keyboard (gap 44).
+  const rowKey = (run: () => void) => (e: React.KeyboardEvent): void => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      run()
+    }
+  }
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [foldersCollapsed, setFoldersCollapsed] = useState<Record<string, boolean>>(loadFolderCollapsed)
   const [editing, setEditing] = useState<EditTarget | null>(null)
@@ -58,13 +68,14 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [filter, setFilter] = useState('')
 
   // Sidebar search (gap 14): filter every section by name/command/host/folder.
-  const q = filter.trim().toLowerCase()
+  // Arabic-aware matching (gap 41) via the shared normalizer.
+  const q = filter.trim()
   const matchSnippet = (s: Snippet): boolean =>
-    !q || [s.name, s.command, s.description, s.folder].some((v) => v?.toLowerCase().includes(q))
+    !q || [s.name, s.command, s.description, s.folder].some((v) => matches(q, v))
   const matchRunbook = (r: Runbook): boolean =>
-    !q || [r.name, r.description, r.folder].some((v) => v?.toLowerCase().includes(q))
+    !q || [r.name, r.description, r.folder].some((v) => matches(q, v))
   const matchConnection = (c: Connection): boolean =>
-    !q || [c.name, c.host, c.folder].some((v) => v?.toLowerCase().includes(q))
+    !q || [c.name, c.host, c.folder].some((v) => matches(q, v))
   const fSnippets = lib.snippets.filter(matchSnippet)
   const fRunbooks = lib.runbooks.filter(matchRunbook)
   const fConnections = lib.connections.filter(matchConnection)
@@ -176,7 +187,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
       <div className="library-scroll">
         <input
           className="sidebar-search"
-          placeholder="Filter library…"
+          placeholder={t('sidebar.filter', 'Filter library…')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           spellCheck={false}
@@ -218,14 +229,14 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
 
       {/* ---- Snippets ---- */}
       <Section
-        title="Snippets"
+        title={t('sidebar.snippets', 'Snippets')}
         count={fSnippets.length}
         collapsed={q ? false : collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
       >
         {fSnippets.length === 0 ? (
-          <div className="section-empty">{q ? 'No matching snippets.' : 'No snippets yet — add one to save a command.'}</div>
+          <div className="section-empty">{q ? 'No matching snippets.' : t('sidebar.emptySnippets', 'No snippets yet — add one to save a command.')}</div>
         ) : (
           <GroupedItems
             sectionKind="snippets"
@@ -234,9 +245,9 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
             renderItem={(s) => (
-              <div key={s.id} className="library-item" onClick={() => pickSnippet(s)}>
-                <div className="item-name">{s.locked && '🔒 '}{s.dangerous && '⚠ '}{s.name}</div>
-                <div className="item-meta code">{s.command}</div>
+              <div key={s.id} className="library-item" role="button" tabIndex={0} onClick={() => pickSnippet(s)} onKeyDown={rowKey(() => pickSnippet(s))}>
+                <div className="item-name" dir="auto">{s.locked && '🔒 '}{s.dangerous && '⚠ '}{s.name}</div>
+                <div className="item-meta code" dir="auto">{s.command}</div>
                 <div className="item-actions">
                   <button
                     className="icon-button item-btn"
@@ -264,14 +275,14 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
 
       {/* ---- Runbooks ---- */}
       <Section
-        title="Runbooks"
+        title={t('sidebar.runbooks', 'Runbooks')}
         count={fRunbooks.length}
         collapsed={q ? false : collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
       >
         {fRunbooks.length === 0 ? (
-          <div className="section-empty">{q ? 'No matching runbooks.' : 'No runbooks yet — add one to guide a procedure.'}</div>
+          <div className="section-empty">{q ? 'No matching runbooks.' : t('sidebar.emptyRunbooks', 'No runbooks yet — add one to guide a procedure.')}</div>
         ) : (
           <GroupedItems
             sectionKind="runbooks"
@@ -280,8 +291,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
             renderItem={(r) => (
-              <div key={r.id} className="library-item" onClick={() => pickRunbook(r)}>
-                <div className="item-name">{r.locked && '🔒 '}{r.name}</div>
+              <div key={r.id} className="library-item" role="button" tabIndex={0} onClick={() => pickRunbook(r)} onKeyDown={rowKey(() => pickRunbook(r))}>
+                <div className="item-name" dir="auto">{r.locked && '🔒 '}{r.name}</div>
                 <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
                 <div className="item-actions">
                   <button
@@ -310,7 +321,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
 
       {/* ---- Connections ---- */}
       <Section
-        title="Connections"
+        title={t('sidebar.connections', 'Connections')}
         count={fConnections.length}
         collapsed={q ? false : collapsed['connections']}
         onToggle={() => toggle('connections')}
@@ -324,7 +335,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         }
       >
         {fConnections.length === 0 ? (
-          <div className="section-empty">{q ? 'No matching connections.' : 'No connections — add one to save a server.'}</div>
+          <div className="section-empty">{q ? 'No matching connections.' : t('sidebar.emptyConnections', 'No connections — add one to save a server.')}</div>
         ) : (
           <GroupedItems
             sectionKind="connections"
@@ -333,7 +344,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
             renderItem={(c) => (
-              <div key={c.id} className="library-item" onClick={() => pickConnection(c)}>
+              <div key={c.id} className="library-item" role="button" tabIndex={0} onClick={() => pickConnection(c)} onKeyDown={rowKey(() => pickConnection(c))}>
                 <div className="item-name">
                   {c.color && <span className="tab-color-dot" style={{ background: c.color, marginRight: 6 }} />}
                   {c.locked && '🔒 '}{c.name}
@@ -378,7 +389,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           onClick={() => setHistoryOpen(true)}
         >
           <span className="history-button-icon">🕘</span>
-          History
+          {t('sidebar.history', 'History')}
         </button>
       </div>
 

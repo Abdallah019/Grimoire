@@ -3,12 +3,14 @@ import type { ReactElement } from 'react'
 import { THEMES } from '../../lib/themes'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
+import { useT } from '../../lib/i18n'
 import type { BackupEntry, TrashEntry } from '../../../../preload/api'
 import type { ActivityEntry, RunLogEntry } from '../../../../shared/types'
 import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
   const { settings, update } = useSettings()
+  const { t } = useT()
   const lib = useLibrary()
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
   const [summonDraft, setSummonDraft] = useState(settings.summonHotkey)
@@ -126,11 +128,22 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span className="modal-title">Settings</span>
-          <button className="icon-button" onClick={onClose}>×</button>
+          <span className="modal-title">{t('settings.title', 'Settings')}</span>
+          <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onClose}>×</button>
         </div>
 
-        <label className="field-label">Theme</label>
+        <label className="field-label" htmlFor="set-language">{t('settings.language', 'Language')}</label>
+        <select
+          id="set-language"
+          className="field-input"
+          value={settings.language}
+          onChange={(e) => update({ language: e.target.value === 'ar' ? 'ar' : 'en' })}
+        >
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+        </select>
+
+        <label className="field-label">{t('settings.theme', 'Theme')}</label>
         <div className="theme-grid">
           {THEMES.map((theme) => (
             <button

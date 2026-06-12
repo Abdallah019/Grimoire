@@ -178,9 +178,9 @@ export default function PlaceholderForm({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{dangerous ? '⚠ Fill command' : 'Fill command'}</span>
-          <button className="icon-button" onClick={onClose}>×</button>
+          <button className="icon-button" aria-label="Close" onClick={onClose}>×</button>
         </div>
-        <pre className="command-preview">{command}</pre>
+        <pre className="command-preview" dir="auto">{command}</pre>
         {dangerous && (
           <p className="danger-banner">Marked dangerous — you'll confirm before it's typed.</p>
         )}
