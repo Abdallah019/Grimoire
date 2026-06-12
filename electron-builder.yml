@@ -2,6 +2,10 @@ appId: dev.abdullah.grimoire
 productName: Grimoire
 directories:
   output: dist
+# Ad-hoc re-sign after the fuses step invalidates Electron's signature
+# (unsigned/invalid binaries are SIGKILLed on Apple Silicon). Must be
+# afterSign, not afterPack — fuses are applied between the two.
+afterSign: ./scripts/afterSign.cjs
 files:
   - out/**
 asarUnpack:
