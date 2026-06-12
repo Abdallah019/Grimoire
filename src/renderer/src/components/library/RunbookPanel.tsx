@@ -18,8 +18,15 @@ export default function RunbookPanel({
 }: RunbookPanelProps): ReactElement {
   const allCommands = runbook.steps.map((s) => s.command ?? '').join(' ')
   const keys = extractPlaceholderKeys(allCommands)
-  const metaFor = (key: string): { label?: string; default?: string; options?: string[] } =>
+  const metaFor = (key: string): { label?: string; default?: string; options?: string[]; secret?: boolean } =>
     runbook.placeholders?.find((p) => p.key === key) ?? {}
+  const isSecret = (key: string): boolean => !!metaFor(key).secret
+  /** Drop secret keys before anything that gets written to a plain file. */
+  const withoutSecrets = (vals: Record<string, string>): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(vals)) if (!isSecret(k)) out[k] = v
+    return out
+  }
 
   // Restore in-progress state from a previous session, if any (gap 16).
   const saved = loadRunbookProgress(runbook.id)
@@ -47,7 +54,8 @@ export default function RunbookPanel({
       setFillValues((prev) => {
         const next = { ...prev }
         for (const k of keys) {
-          if (!next[k]) next[k] = mem[k]?.last ?? metaFor(k).default ?? ''
+          // Secret values come from the keychain (below), not the plain store.
+          if (!next[k] && !isSecret(k)) next[k] = mem[k]?.last ?? metaFor(k).default ?? ''
         }
         return next
       })
@@ -56,6 +64,24 @@ export default function RunbookPanel({
         firstInputRef.current?.focus()
       }, 0)
     })
+    // Prefill secret placeholders from the OS keychain (gap 36); also lets a
+    // restored in-progress runbook recover its secrets (which aren't persisted).
+    if (keys.some((k) => isSecret(k))) {
+      void window.api.secrets.get(runbook.id).then((sec) => {
+        setFillValues((prev) => {
+          const next = { ...prev }
+          for (const k of keys) if (isSecret(k) && !next[k] && sec[k]) next[k] = sec[k]
+          return next
+        })
+        // If we restored mid-run, merge secrets back into the active fill set.
+        setFilled((prev) => {
+          if (prev === null) return prev
+          const next = { ...prev }
+          for (const k of keys) if (isSecret(k) && sec[k]) next[k] = sec[k]
+          return next
+        })
+      })
+    }
   }, [runbook.id])
 
   const [currentIdx, setCurrentIdx] = useState(savedValid ? saved.currentIdx : 0)
@@ -68,8 +94,11 @@ export default function RunbookPanel({
   const finished = settledCount === total
 
   // Persist progress so a quit/crash mid-runbook can resume (gap 16).
+  // Secret values are stripped — they live only in the keychain, never localStorage.
   useEffect(() => {
-    if (filled !== null) saveRunbookProgress(runbook.id, { filled, statuses, currentIdx })
+    if (filled !== null) {
+      saveRunbookProgress(runbook.id, { filled: withoutSecrets(filled), statuses, currentIdx })
+    }
   }, [runbook.id, filled, statuses, currentIdx])
 
   // A runbook with no placeholders "starts" on mount; count that as a use.
@@ -78,15 +107,22 @@ export default function RunbookPanel({
   }, [runbook.id])
 
   const startChecklist = async (): Promise<void> => {
+    const normal = withoutSecrets(fillValues)
+    const secret: Record<string, string> = {}
+    for (const k of keys) if (isSecret(k)) secret[k] = fillValues[k] ?? ''
     await Promise.all([
-      window.api.values.recordUse(runbook.id, fillValues),
+      // Plain stores get non-secret values only; secrets go to the OS keychain.
+      window.api.values.recordUse(runbook.id, normal),
+      Object.keys(secret).length > 0
+        ? window.api.secrets.set(runbook.id, secret)
+        : Promise.resolve(),
       window.api.usage.record(runbook.id),
-      // Local run log (gap 23): record that this procedure ran, with its inputs.
+      // Run log (gap 23): non-secret inputs only — never logs a secret.
       window.api.runlog.append({
         runbookId: runbook.id,
         name: runbook.name,
         startedAt: Date.now(),
-        values: fillValues
+        values: normal
       })
     ])
     setFilled(fillValues)
@@ -170,7 +206,7 @@ export default function RunbookPanel({
             const val = fillValues[k] ?? ''
             return (
               <div key={k} className="field-row">
-                <label className="field-label" htmlFor={`rb-ph-${k}`}>{meta.label || k}</label>
+                <label className="field-label" htmlFor={`rb-ph-${k}`}>{meta.label || k}{meta.secret ? ' 🔒' : ''}</label>
                 {meta.options && meta.options.length > 0 ? (
                   <select
                     id={`rb-ph-${k}`}
@@ -183,6 +219,16 @@ export default function RunbookPanel({
                       <option key={o} value={o}>{o}</option>
                     ))}
                   </select>
+                ) : meta.secret ? (
+                  <input
+                    id={`rb-ph-${k}`}
+                    ref={i === 0 ? firstInputRef : undefined}
+                    type="password"
+                    className="field-input"
+                    value={val}
+                    onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
+                    autoComplete="off"
+                  />
                 ) : (
                   <>
                     <input

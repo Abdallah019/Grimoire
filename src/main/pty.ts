@@ -11,13 +11,34 @@ function defaultShell(): string {
   return process.env.SHELL || '/bin/bash'
 }
 
-/** Split an ssh-options string into argv, honoring simple single/double quotes. */
+/**
+ * Split an ssh-options string into argv, honoring single/double quotes even
+ * when adjacent to text (e.g. -oProxyCommand="a b" → one token). Quotes are
+ * consumed; whitespace outside quotes separates tokens.
+ */
 function tokenizeArgs(raw: string | undefined): string[] {
   if (!raw || !raw.trim()) return []
   const out: string[] = []
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(raw)) !== null) out.push(m[1] ?? m[2] ?? m[3])
+  let cur = ''
+  let started = false
+  let quote: '"' | "'" | null = null
+  for (const ch of raw) {
+    if (quote) {
+      if (ch === quote) quote = null
+      else cur += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      started = true
+    } else if (/\s/.test(ch)) {
+      if (started) out.push(cur)
+      cur = ''
+      started = false
+    } else {
+      cur += ch
+      started = true
+    }
+  }
+  if (started) out.push(cur)
   return out
 }
 
