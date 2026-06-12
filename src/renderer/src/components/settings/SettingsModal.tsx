@@ -1,24 +1,36 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { THEMES } from '../../lib/themes'
+import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
   const { settings, update } = useSettings()
+  const lib = useLibrary()
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
   const [libraryPath, setLibraryPath] = useState('')
-  const [exportStatus, setExportStatus] = useState<'idle' | 'saved'>('idle')
+  const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
   }, [])
 
+  const flash = (message: string): void => {
+    setStatus(message)
+    setTimeout(() => setStatus(null), 2500)
+  }
+
   const exportAll = async (): Promise<void> => {
     const result = await window.api.library.exportAll()
-    if (result === 'saved') {
-      setExportStatus('saved')
-      setTimeout(() => setExportStatus('idle'), 2500)
+    if (result === 'saved') flash('Saved ✓')
+  }
+
+  const importAll = async (): Promise<void> => {
+    const imported = await window.api.library.importItems()
+    if (imported > 0) {
+      await lib.reload()
+      flash(`Imported ${imported} ✓`)
     }
   }
 
@@ -103,9 +115,12 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         </p>
         <div className="settings-row" style={{ marginTop: 8 }}>
           <button className="btn-ghost" onClick={() => void exportAll()}>
-            ⤒ Export all to one file…
+            ⤒ Export all…
           </button>
-          {exportStatus === 'saved' && <span className="export-saved">Saved ✓</span>}
+          <button className="btn-ghost" onClick={() => void importAll()}>
+            ⤓ Import…
+          </button>
+          {status && <span className="export-saved">{status}</span>}
         </div>
 
         <div className="form-actions">

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, dialog, shell } from 'electron'
+import { dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
 import { atomicWrite } from './jsonStore'
@@ -12,9 +12,17 @@ const ID_PATTERN = /^[A-Za-z0-9-]+$/
 // Library items are small JSON files; bundles hold a whole library.
 const MAX_BUNDLE_BYTES = 20_000_000
 
+// Chosen on first run (or defaulted); set before any IPC handler can fire.
+let libraryRoot: string | null = null
+
+export function initLibrary(root: string): void {
+  libraryRoot = root
+}
+
 function dirFor(kind: LibraryKind): string {
   if (!KINDS.includes(kind)) throw new Error(`Unknown library kind: ${String(kind)}`)
-  return join(app.getPath('userData'), 'library', kind)
+  if (!libraryRoot) throw new Error('Library not initialized')
+  return join(libraryRoot, kind)
 }
 
 function assertValidId(id: string): void {
@@ -119,31 +127,10 @@ export async function remove(kind: LibraryKind, id: string): Promise<void> {
   }
 }
 
-export async function exportItem(
-  kind: LibraryKind,
-  id: string,
-  win: BrowserWindow | null
-): Promise<'saved' | 'canceled'> {
-  const dir = dirFor(kind)
-  assertValidId(id)
-  const raw = await readFile(join(dir, `${id}.json`), 'utf8')
-  const item = JSON.parse(raw) as { name?: string }
-  const safeName = (item.name || id).replace(/[^\w. -]/g, '_')
-  const options = {
-    defaultPath: `${safeName}.json`,
-    filters: [{ name: 'JSON', extensions: ['json'] }]
-  }
-  const result = win
-    ? await dialog.showSaveDialog(win, options)
-    : await dialog.showSaveDialog(options)
-  if (result.canceled || !result.filePath) return 'canceled'
-  await atomicWrite(result.filePath, raw)
-  return 'saved'
-}
-
 /** Absolute path of the library folder (shown in Settings). */
 export function location(): string {
-  return join(app.getPath('userData'), 'library')
+  if (!libraryRoot) throw new Error('Library not initialized')
+  return libraryRoot
 }
 
 export async function revealLocation(): Promise<void> {
@@ -195,8 +182,17 @@ async function importOne(kind: LibraryKind, raw: unknown, existing: Set<string>)
   return true
 }
 
-export async function importItems(kind: LibraryKind, win: BrowserWindow | null): Promise<number> {
-  dirFor(kind) // validates kind
+/** A single exported item declares its kind by shape. */
+function inferKind(raw: unknown): LibraryKind | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.command === 'string') return 'snippets'
+  if (Array.isArray(obj.steps)) return 'runbooks'
+  if (typeof obj.host === 'string') return 'connections'
+  return null
+}
+
+export async function importItems(win: BrowserWindow | null): Promise<number> {
   const options = {
     properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>,
     filters: [{ name: 'JSON', extensions: ['json'] }]
@@ -217,15 +213,16 @@ export async function importItems(kind: LibraryKind, win: BrowserWindow | null):
       if ((await stat(path)).size > MAX_BUNDLE_BYTES) continue
       const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
       if (isBundle(parsed)) {
-        // An "Export all" bundle restores every kind, whichever section's
-        // import button was clicked.
+        // An "Export all" bundle restores every kind at once.
         for (const k of ['snippets', 'runbooks', 'connections'] as const) {
           for (const raw of parsed[k] ?? []) {
             if (await importOne(k, raw, existingByKind[k])) imported++
           }
         }
-      } else if (await importOne(kind, parsed, existingByKind[kind])) {
-        imported++
+      } else {
+        // Older single-item files declare their kind by shape.
+        const kind = inferKind(parsed)
+        if (kind && (await importOne(kind, parsed, existingByKind[kind]))) imported++
       }
     } catch {
       // unreadable or unparseable file — skip

@@ -39,9 +39,8 @@ const api: RendererApi = {
     list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),
     save: (kind, item) => ipcRenderer.invoke(IPC.LibrarySave, kind, item),
     remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id),
-    exportItem: (kind, id) => ipcRenderer.invoke(IPC.LibraryExport, kind, id),
     exportAll: () => ipcRenderer.invoke(IPC.LibraryExportAll),
-    importItems: (kind) => ipcRenderer.invoke(IPC.LibraryImport, kind),
+    importItems: () => ipcRenderer.invoke(IPC.LibraryImport),
     getLocation: () => ipcRenderer.invoke(IPC.LibraryLocation),
     revealLocation: () => ipcRenderer.invoke(IPC.LibraryRevealLocation)
   },

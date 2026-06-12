@@ -87,11 +87,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     actions.openConnectionTab(connection)
   }
 
-  const importItems = async (kind: 'snippets' | 'runbooks' | 'connections'): Promise<void> => {
-    const imported = await window.api.library.importItems(kind)
-    if (imported > 0) await lib.reload()
-  }
-
   const deleteItem = async (target: DeleteTarget): Promise<void> => {
     try {
       if (target.kind === 'snippet') await lib.removeSnippet(target.id)
@@ -136,13 +131,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
-        extraActions={
-          <button
-            className="icon-button"
-            title="Import snippets from JSON files"
-            onClick={() => void importItems('snippets')}
-          >⤓</button>
-        }
       >
         {lib.snippets.length === 0 ? (
           <div className="section-empty">No snippets yet — add one to save a command.</div>
@@ -181,13 +169,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
-        extraActions={
-          <button
-            className="icon-button"
-            title="Import runbooks from JSON files"
-            onClick={() => void importItems('runbooks')}
-          >⤓</button>
-        }
       >
         {lib.runbooks.length === 0 ? (
           <div className="section-empty">No runbooks yet — add one to guide a procedure.</div>
@@ -226,13 +207,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
-        extraActions={
-          <button
-            className="icon-button"
-            title="Import connections from JSON files"
-            onClick={() => void importItems('connections')}
-          >⤓</button>
-        }
       >
         {lib.connections.length === 0 ? (
           <div className="section-empty">No connections — add one to save a server.</div>
@@ -267,9 +241,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
       </div>
 
       <div className="sidebar-footer">
-        <button className="history-button" onClick={() => setHistoryOpen(true)}>
+        <button
+          className="history-button"
+          title="Save a command from your shell history as a snippet"
+          onClick={() => setHistoryOpen(true)}
+        >
           <span className="history-button-icon">🕘</span>
-          New snippet from history
+          History
         </button>
       </div>
 

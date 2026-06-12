@@ -26,11 +26,9 @@ export const IPC = {
   // invoke: (kind: LibraryKind, id: string) => void
   LibraryDelete: 'library:delete',
 
-  // invoke: (kind: LibraryKind, id: string) => 'saved' | 'canceled'  (save-file dialog)
-  LibraryExport: 'library:export',
   // invoke: () => 'saved' | 'canceled'  (everything as one bundle file)
   LibraryExportAll: 'library:exportAll',
-  // invoke: (kind: LibraryKind) => number  (open-file dialog; accepts items or bundles)
+  // invoke: () => number  (open-file dialog; accepts bundles or single-item files)
   LibraryImport: 'library:import',
   // invoke: () => string  (absolute path of the library folder)
   LibraryLocation: 'library:location',

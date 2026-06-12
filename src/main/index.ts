@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { BrowserWindow, Menu, app, ipcMain, session } from 'electron'
+import { BrowserWindow, Menu, app, dialog, ipcMain, session } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
+import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
 import { PtyManager } from './pty'
@@ -124,14 +125,11 @@ function registerIpc(): void {
   handle(IPC.LibraryDelete, (_event, kind, id) =>
     library.remove(kind as LibraryKind, id as string)
   )
-  handle(IPC.LibraryExport, (event, kind, id) =>
-    library.exportItem(kind as LibraryKind, id as string, BrowserWindow.fromWebContents(event.sender))
-  )
   handle(IPC.LibraryExportAll, (event) =>
     library.exportAll(BrowserWindow.fromWebContents(event.sender))
   )
-  handle(IPC.LibraryImport, (event, kind) =>
-    library.importItems(kind as LibraryKind, BrowserWindow.fromWebContents(event.sender))
+  handle(IPC.LibraryImport, (event) =>
+    library.importItems(BrowserWindow.fromWebContents(event.sender))
   )
   handle(IPC.LibraryLocation, () => library.location())
   handle(IPC.LibraryRevealLocation, () => library.revealLocation())
@@ -197,11 +195,45 @@ if (!app.requestSingleInstanceLock()) {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   })
 
-  void app.whenReady().then(() => {
+  /**
+   * The library lives wherever the user chose on first run. Existing
+   * installations (data already in the default spot) are never asked.
+   */
+  async function chooseLibraryRoot(): Promise<string> {
+    const saved = await config.getLibraryRoot()
+    if (saved) return saved
+    const defaultRoot = join(app.getPath('userData'), 'library')
+    let root = defaultRoot
+    if (!existsSync(defaultRoot)) {
+      const { response } = await dialog.showMessageBox({
+        type: 'question',
+        buttons: ['Use default location', 'Choose folder…'],
+        defaultId: 0,
+        cancelId: 0,
+        title: 'Grimoire',
+        message: 'Where should Grimoire keep your library?',
+        detail:
+          'Snippets, runbooks, and connections are saved as plain JSON files you can back up or share.\n\n' +
+          `Default: ${defaultRoot}`
+      })
+      if (response === 1) {
+        const picked = await dialog.showOpenDialog({
+          title: 'Choose library folder',
+          properties: ['openDirectory', 'createDirectory']
+        })
+        if (!picked.canceled && picked.filePaths[0]) root = picked.filePaths[0]
+      }
+    }
+    await config.setLibraryRoot(root)
+    return root
+  }
+
+  void app.whenReady().then(async () => {
     // The renderer needs no browser permissions (camera, geolocation, …) — deny all.
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
       callback(false)
     )
+    library.initLibrary(await chooseLibraryRoot())
     buildMenu()
     registerIpc()
     createWindow()
