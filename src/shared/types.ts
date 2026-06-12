@@ -3,7 +3,12 @@
 /** A named fillable slot in a command. Values are NOT stored here (see values store). */
 export interface Placeholder {
   key: string
+  /** Friendly label shown in the fill form instead of the raw key. */
   label?: string
+  /** Pre-filled value when there's no last-used value yet. */
+  default?: string
+  /** Fixed choices — renders a dropdown instead of a free text field. */
+  options?: string[]
 }
 
 /** A single saved command with placeholders. */
@@ -32,8 +37,18 @@ export interface Runbook {
   name: string
   description?: string
   folder?: string
+  /** Optional connection to open as step 0 (the server this runbook targets). */
+  connectionId?: string
   placeholders: Placeholder[]
   steps: RunbookStep[]
+}
+
+/** One recorded runbook execution, for the local run log (gap 23). */
+export interface RunLogEntry {
+  runbookId: string
+  name: string
+  startedAt: number
+  values: Record<string, string>
 }
 
 /** A saved host that opens a terminal tab via the system `ssh` command. */

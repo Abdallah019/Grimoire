@@ -1,8 +1,78 @@
 import { useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
-import type { Connection, Runbook, RunbookStep, Snippet } from '../../../../shared/types'
+import type { Connection, Placeholder, Runbook, RunbookStep, Snippet } from '../../../../shared/types'
 import { CONNECTION_COLORS, extractPlaceholderKeys } from '../../../../shared/types'
 import '../../library.css'
+
+/** Per-key annotation state while editing (options held as a raw CSV string). */
+type PhMeta = Record<string, { label?: string; default?: string; optionsRaw?: string }>
+
+function seedMeta(placeholders: Placeholder[] | undefined): PhMeta {
+  const out: PhMeta = {}
+  for (const p of placeholders ?? []) {
+    out[p.key] = { label: p.label, default: p.default, optionsRaw: p.options?.join(', ') }
+  }
+  return out
+}
+
+function buildPlaceholders(keys: string[], meta: PhMeta): Placeholder[] {
+  return keys.map((key) => {
+    const m = meta[key] ?? {}
+    const options = (m.optionsRaw ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    return {
+      key,
+      label: m.label?.trim() || undefined,
+      default: m.default?.trim() || undefined,
+      options: options.length ? options : undefined
+    }
+  })
+}
+
+/** Optional label / default / choices for each detected {{placeholder}} (gap 18). */
+function PlaceholderMetaEditor({
+  keys,
+  meta,
+  setMeta
+}: {
+  keys: string[]
+  meta: PhMeta
+  setMeta: (m: PhMeta) => void
+}): ReactElement | null {
+  if (keys.length === 0) return null
+  const patch = (key: string, p: Partial<PhMeta[string]>): void =>
+    setMeta({ ...meta, [key]: { ...meta[key], ...p } })
+  return (
+    <div className="ph-meta-editor">
+      <span className="field-label">Placeholder options</span>
+      {keys.map((k) => {
+        const m = meta[k] ?? {}
+        return (
+          <div key={k} className="ph-meta-row">
+            <span className="chip">&#123;&#123;{k}&#125;&#125;</span>
+            <input
+              className="field-input"
+              placeholder="label"
+              value={m.label ?? ''}
+              onChange={(e) => patch(k, { label: e.target.value })}
+            />
+            <input
+              className="field-input"
+              placeholder="default"
+              value={m.default ?? ''}
+              onChange={(e) => patch(k, { default: e.target.value })}
+            />
+            <input
+              className="field-input"
+              placeholder="choices (comma-sep)"
+              value={m.optionsRaw ?? ''}
+              onChange={(e) => patch(k, { optionsRaw: e.target.value })}
+            />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 /**
  * Shared submit wrapper: main now rejects invalid items, and a failed save
@@ -39,6 +109,7 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
   const [folder, setFolder] = useState(initial?.folder ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [command, setCommand] = useState(initial?.command ?? '')
+  const [meta, setMeta] = useState<PhMeta>(() => seedMeta(initial?.placeholders))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -58,7 +129,7 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
           folder: folder.trim() || undefined,
           description: description.trim() || undefined,
           command,
-          placeholders: detectedKeys.map((k) => ({ key: k }))
+          placeholders: buildPlaceholders(detectedKeys, meta)
         }),
       setSaving,
       setError
@@ -92,11 +163,7 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
         required
         placeholder="npx some-tool --name {{name}} --id {{id}}"
       />
-      {detectedKeys.length > 0 && (
-        <div className="placeholder-chips">
-          {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
-        </div>
-      )}
+      <PlaceholderMetaEditor keys={detectedKeys} meta={meta} setMeta={setMeta} />
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
@@ -111,8 +178,11 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
 // ---- Runbook editor ----
 
 interface RunbookEditorProps {
-  initial?: Runbook
+  /** Partial supports "new from history": a draft with steps but no id. */
+  initial?: Partial<Runbook>
   folderSuggestions: string[]
+  /** Connections offered as the runbook's target host (gap 11). */
+  connectionOptions: Array<{ id: string; name: string }>
   onSave(item: Runbook): Promise<void>
   onCancel(): void
 }
@@ -123,13 +193,17 @@ function emptyStep(): RunbookStep {
   return { id: uid(), title: '' }
 }
 
-export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: RunbookEditorProps): ReactElement {
+export function RunbookEditor({ initial, folderSuggestions, connectionOptions, onSave, onCancel }: RunbookEditorProps): ReactElement {
   const [name, setName] = useState(initial?.name ?? '')
   const [folder, setFolder] = useState(initial?.folder ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
+  const [connectionId, setConnectionId] = useState(initial?.connectionId ?? '')
   const [steps, setSteps] = useState<RunbookStep[]>(() =>
-    initial?.steps.length ? initial.steps : [emptyStep()]
+    initial?.steps?.length
+      ? initial.steps.map((s) => ({ ...s, id: s.id || uid() }))
+      : [emptyStep()]
   )
+  const [meta, setMeta] = useState<PhMeta>(() => seedMeta(initial?.placeholders))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -168,7 +242,8 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
           name: name.trim(),
           folder: folder.trim() || undefined,
           description: description.trim() || undefined,
-          placeholders: detectedKeys.map((k) => ({ key: k })),
+          connectionId: connectionId || undefined,
+          placeholders: buildPlaceholders(detectedKeys, meta),
           steps
         }),
       setSaving,
@@ -178,9 +253,24 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
 
   return (
     <form onSubmit={submit} className="editor-form">
-      <h3 className="editor-title">{initial ? 'Edit runbook' : 'New runbook'}</h3>
+      <h3 className="editor-title">{initial?.id ? 'Edit runbook' : 'New runbook'}</h3>
       <label className="field-label">Name <span className="required">*</span></label>
       <input className="field-input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+      {connectionOptions.length > 0 && (
+        <>
+          <label className="field-label">Target connection <span className="field-hint"> — opens this server when the runbook starts</span></label>
+          <select
+            className="field-input"
+            value={connectionId}
+            onChange={(e) => setConnectionId(e.target.value)}
+          >
+            <option value="">None</option>
+            {connectionOptions.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </>
+      )}
       <label className="field-label">Folder</label>
       <input
         className="field-input"
@@ -230,12 +320,7 @@ export function RunbookEditor({ initial, folderSuggestions, onSave, onCancel }: 
           />
         </div>
       ))}
-      {detectedKeys.length > 0 && (
-        <div className="placeholder-chips" style={{ marginTop: 4 }}>
-          <span style={{ color: 'var(--fg-dim)', fontSize: 11 }}>Placeholders: </span>
-          {detectedKeys.map((k) => <span key={k} className="chip">&#123;&#123;{k}&#125;&#125;</span>)}
-        </div>
-      )}
+      <PlaceholderMetaEditor keys={detectedKeys} meta={meta} setMeta={setMeta} />
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>

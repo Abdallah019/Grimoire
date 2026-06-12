@@ -4,6 +4,7 @@ import { THEMES } from '../../lib/themes'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import type { BackupEntry, TrashEntry } from '../../../../preload/api'
+import type { RunLogEntry } from '../../../../shared/types'
 import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
@@ -24,6 +25,15 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const [backupsOpen, setBackupsOpen] = useState(false)
   const [backupEntries, setBackupEntries] = useState<BackupEntry[]>([])
   const [backupsLoading, setBackupsLoading] = useState(false)
+
+  // Run-log panel state (gap 23)
+  const [runlogOpen, setRunlogOpen] = useState(false)
+  const [runlog, setRunlog] = useState<RunLogEntry[]>([])
+
+  const openRunlog = async (): Promise<void> => {
+    setRunlogOpen(true)
+    setRunlog(await window.api.runlog.list())
+  }
 
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
@@ -265,6 +275,9 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           <button className="btn-ghost" onClick={() => void openBackups()}>
             🕘 Restore from backup…
           </button>
+          <button className="btn-ghost" onClick={() => void openRunlog()}>
+            Runbook log…
+          </button>
         </div>
         <p className="settings-hint">
           Deleted items are kept in trash for 30 days. Backups snapshot each item before every save, kept for 14 days.
@@ -367,6 +380,48 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
             )}
             <div className="form-actions">
               <button className="btn-primary" onClick={() => setBackupsOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {runlogOpen && (
+        <div className="modal-overlay" onClick={() => setRunlogOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">Runbook run log</span>
+              <button className="icon-button" onClick={() => setRunlogOpen(false)}>×</button>
+            </div>
+            {runlog.length === 0 ? (
+              <p className="settings-hint">No runbook runs recorded yet.</p>
+            ) : (
+              <ul style={{ margin: '8px 0', paddingLeft: 0, listStyle: 'none', maxHeight: 320, overflowY: 'auto' }}>
+                {runlog.map((e, i) => {
+                  const vals = Object.entries(e.values).filter(([, v]) => v)
+                  return (
+                    <li key={`${e.startedAt}-${i}`} style={{ marginBottom: 8, fontSize: 13 }}>
+                      <strong>{e.name}</strong>
+                      <span style={{ opacity: 0.6, fontSize: 11, marginLeft: 6 }}>{formatDate(e.startedAt)}</span>
+                      {vals.length > 0 && (
+                        <div className="item-meta code">
+                          {vals.map(([k, v]) => `${k}=${v}`).join('  ')}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <div className="form-actions">
+              {runlog.length > 0 && (
+                <button
+                  className="btn-ghost"
+                  onClick={() => { void window.api.runlog.clear().then(() => setRunlog([])) }}
+                >
+                  Clear log
+                </button>
+              )}
+              <button className="btn-primary" onClick={() => setRunlogOpen(false)}>Close</button>
             </div>
           </div>
         </div>

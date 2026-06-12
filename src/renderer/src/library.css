@@ -885,3 +885,44 @@
   border-color: var(--fg);
   box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3px var(--fg);
 }
+
+/* ---- sidebar search + history checkboxes + placeholder meta editor (Batch E) ---- */
+
+.sidebar-search {
+  width: calc(100% - 16px);
+  margin: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  outline: none;
+}
+.sidebar-search:focus { border-color: var(--accent); }
+
+.history-check { flex: none; accent-color: var(--accent); }
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ph-meta-editor {
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.ph-meta-row {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr 1.3fr;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.ph-meta-row .field-input { font-size: 12px; padding: 4px 6px; }

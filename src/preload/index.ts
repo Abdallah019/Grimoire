@@ -65,6 +65,11 @@ const api: RendererApi = {
   dialog: {
     pickFile: () => ipcRenderer.invoke(IPC.DialogPickFile)
   },
+  runlog: {
+    append: (entry) => ipcRenderer.invoke(IPC.RunLogAppend, entry),
+    list: () => ipcRenderer.invoke(IPC.RunLogList),
+    clear: () => ipcRenderer.invoke(IPC.RunLogClear)
+  },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),
     recordUse: (itemId, used) => ipcRenderer.invoke(IPC.ValuesRecordUse, itemId, used)

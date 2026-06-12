@@ -95,5 +95,12 @@ export const IPC = {
   // invoke: () => number  (parse ~/.ssh/config into Connections; returns count imported)
   LibraryImportSshConfig: 'library:importSshConfig',
   // invoke: () => string  (open-file dialog, returns chosen path or '')
-  DialogPickFile: 'dialog:pickFile'
+  DialogPickFile: 'dialog:pickFile',
+
+  // invoke: (entry: RunLogEntry) => void  (append a runbook-run record)
+  RunLogAppend: 'runlog:append',
+  // invoke: () => RunLogEntry[]  (recent runbook runs, newest first)
+  RunLogList: 'runlog:list',
+  // invoke: () => void  (clear the run log)
+  RunLogClear: 'runlog:clear'
 } as const

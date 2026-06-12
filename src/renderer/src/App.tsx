@@ -28,6 +28,7 @@ import {
   setRestorePref
 } from './lib/persist'
 import { useSettings } from './hooks/useSettings'
+import { useLibrary } from './hooks/useLibrary'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
 function initWorkspace(): ReturnType<typeof initialWorkspace> {
@@ -69,6 +70,7 @@ export default function App(): ReactElement {
   // Typer registry changes must re-render (the runbook target derives from it).
   const [, bumpTypers] = useState(0)
   const { settings } = useSettings()
+  const lib = useLibrary()
 
   useEffect(() => {
     if (!notice) return undefined
@@ -362,6 +364,13 @@ export default function App(): ReactElement {
               target={(() => {
                 const tab = tabs.find((t) => t.id === activeTabId)
                 return tab && typersRef.current.has(tab.activeSession) ? tabTitle(tab) : null
+              })()}
+              connectionName={
+                lib.connections.find((c) => c.id === activeRunbook.connectionId)?.name
+              }
+              onOpenConnection={(() => {
+                const conn = lib.connections.find((c) => c.id === activeRunbook.connectionId)
+                return conn ? () => actions.openConnectionTab(conn) : undefined
               })()}
               onClose={closeRunbook}
             />

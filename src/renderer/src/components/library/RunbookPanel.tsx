@@ -6,16 +6,20 @@ import type { ItemValues } from '../../../../shared/types'
 import { loadRunbookProgress, saveRunbookProgress } from '../../lib/persist'
 import '../../library.css'
 
-type StepStatus = 'pending' | 'current' | 'done'
+type StepStatus = 'pending' | 'current' | 'done' | 'skipped'
 
 export default function RunbookPanel({
   runbook,
   actions,
   target,
+  connectionName,
+  onOpenConnection,
   onClose
 }: RunbookPanelProps): ReactElement {
   const allCommands = runbook.steps.map((s) => s.command ?? '').join(' ')
   const keys = extractPlaceholderKeys(allCommands)
+  const metaFor = (key: string): { label?: string; default?: string; options?: string[] } =>
+    runbook.placeholders?.find((p) => p.key === key) ?? {}
 
   // Restore in-progress state from a previous session, if any (gap 16).
   const saved = loadRunbookProgress(runbook.id)
@@ -26,7 +30,9 @@ export default function RunbookPanel({
     savedValid ? saved.filled : keys.length === 0 ? {} : null
   )
   const [fillValues, setFillValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(keys.map((k) => [k, savedValid && saved.filled ? saved.filled[k] ?? '' : '']))
+    Object.fromEntries(
+      keys.map((k) => [k, savedValid && saved.filled ? saved.filled[k] ?? '' : metaFor(k).default ?? ''])
+    )
   )
   // Last-used values pre-fill the form, same as snippet forms (history dropdowns too).
   const [memory, setMemory] = useState<ItemValues>({})
@@ -41,7 +47,7 @@ export default function RunbookPanel({
       setFillValues((prev) => {
         const next = { ...prev }
         for (const k of keys) {
-          if (!next[k]) next[k] = mem[k]?.last ?? ''
+          if (!next[k]) next[k] = mem[k]?.last ?? metaFor(k).default ?? ''
         }
         return next
       })
@@ -58,8 +64,8 @@ export default function RunbookPanel({
   )
 
   const total = runbook.steps.length
-  const doneCount = statuses.filter((s) => s === 'done').length
-  const finished = doneCount === total
+  const settledCount = statuses.filter((s) => s === 'done' || s === 'skipped').length
+  const finished = settledCount === total
 
   // Persist progress so a quit/crash mid-runbook can resume (gap 16).
   useEffect(() => {
@@ -74,7 +80,14 @@ export default function RunbookPanel({
   const startChecklist = async (): Promise<void> => {
     await Promise.all([
       window.api.values.recordUse(runbook.id, fillValues),
-      window.api.usage.record(runbook.id)
+      window.api.usage.record(runbook.id),
+      // Local run log (gap 23): record that this procedure ran, with its inputs.
+      window.api.runlog.append({
+        runbookId: runbook.id,
+        name: runbook.name,
+        startedAt: Date.now(),
+        values: fillValues
+      })
     ])
     setFilled(fillValues)
   }
@@ -87,22 +100,43 @@ export default function RunbookPanel({
     actions.typeIntoActiveTerminal(cmd)
   }
 
-  const advanceStep = (idx: number): void => {
+  // Mark a step done/skipped and advance to the next pending one (gap 12).
+  const settleStep = (idx: number, result: 'done' | 'skipped'): void => {
     setStatuses((prev) => {
       const next = [...prev]
-      next[idx] = 'done'
-      if (idx + 1 < total) next[idx + 1] = 'current'
+      next[idx] = result
+      const following = next.findIndex((s, i) => i > idx && s !== 'done' && s !== 'skipped')
+      if (following !== -1) {
+        next[following] = 'current'
+        setCurrentIdx(following)
+      } else {
+        setCurrentIdx(total)
+      }
       return next
     })
-    setCurrentIdx(idx + 1)
   }
 
+  const advanceStep = (idx: number): void => settleStep(idx, 'done')
+  const skipStep = (idx: number): void => settleStep(idx, 'skipped')
+
+  // Jump to any step (click) or step back — re-opens it as current (gap 12).
+  const jumpTo = (idx: number): void => {
+    setStatuses((prev) => prev.map((s, i) => (i === idx ? 'current' : s === 'current' ? 'pending' : s)))
+    setCurrentIdx(idx)
+  }
+  const goBack = (): void => {
+    if (currentIdx > 0) jumpTo(currentIdx - 1)
+  }
+
+  // Re-open the fill form to correct a placeholder value mid-run (gap 13).
+  const editValues = (): void => setFilled(null)
+
   const handleClose = (): void => {
-    if (finished || doneCount === 0) {
+    if (finished || settledCount === 0) {
       onClose()
       return
     }
-    if (window.confirm(`Close runbook "${runbook.name}"? You're on step ${doneCount + 1} of ${total}.`)) {
+    if (window.confirm(`Close runbook "${runbook.name}"? You're on step ${settledCount + 1} of ${total}.`)) {
       onClose()
     }
   }
@@ -121,26 +155,44 @@ export default function RunbookPanel({
           onSubmit={(e) => { e.preventDefault(); void startChecklist() }}
         >
           {keys.map((k, i) => {
+            const meta = metaFor(k)
             const history = memory[k] ? [memory[k].last, ...memory[k].history].filter(Boolean) : []
+            const val = fillValues[k] ?? ''
             return (
               <div key={k} className="field-row">
-                <label className="field-label" htmlFor={`rb-ph-${k}`}>{k}</label>
-                <input
-                  id={`rb-ph-${k}`}
-                  ref={i === 0 ? firstInputRef : undefined}
-                  className="field-input"
-                  list={history.length > 0 ? `rb-list-${k}` : undefined}
-                  value={fillValues[k] ?? ''}
-                  onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
-                  autoFocus={i === 0}
-                  autoComplete="off"
-                />
-                {history.length > 0 && (
-                  <datalist id={`rb-list-${k}`}>
-                    {history.map((v) => (
-                      <option key={v} value={v} />
+                <label className="field-label" htmlFor={`rb-ph-${k}`}>{meta.label || k}</label>
+                {meta.options && meta.options.length > 0 ? (
+                  <select
+                    id={`rb-ph-${k}`}
+                    className="field-input"
+                    value={val}
+                    onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
+                  >
+                    {!meta.options.includes(val) && <option value={val}>{val || '—'}</option>}
+                    {meta.options.map((o) => (
+                      <option key={o} value={o}>{o}</option>
                     ))}
-                  </datalist>
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      id={`rb-ph-${k}`}
+                      ref={i === 0 ? firstInputRef : undefined}
+                      className="field-input"
+                      list={history.length > 0 ? `rb-list-${k}` : undefined}
+                      value={val}
+                      onChange={(e) => setFillValues((prev) => ({ ...prev, [k]: e.target.value }))}
+                      autoFocus={i === 0}
+                      autoComplete="off"
+                    />
+                    {history.length > 0 && (
+                      <datalist id={`rb-list-${k}`}>
+                        {history.map((v) => (
+                          <option key={v} value={v} />
+                        ))}
+                      </datalist>
+                    )}
+                  </>
                 )}
               </div>
             )
@@ -165,20 +217,29 @@ export default function RunbookPanel({
           so a closed tab can't silently retarget the runbook (ADR 0002). */}
       <div className={`runbook-target${target ? '' : ' missing'}`}>
         {target ? `types into: ${target}` : 'no open terminal'}
+        {connectionName && onOpenConnection && (
+          <button className="btn-ghost btn-sm" onClick={onOpenConnection}>
+            Open {connectionName}
+          </button>
+        )}
       </div>
 
       <div className="steps-list">
         {runbook.steps.map((step, idx) => {
           const status = statuses[idx]
           const isCurrent = status === 'current'
-          const isDone = status === 'done'
           const filledCmd = step.command && filled ? fillCommand(step.command, filled) : undefined
+          const mark = status === 'done' ? '✓' : status === 'skipped' ? '⤼' : isCurrent ? '▶' : String(idx + 1)
 
           return (
             <div key={step.id} className={`step-item step-${status}`}>
-              <div className="step-indicator">
-                {isDone ? '✓' : isCurrent ? '▶' : String(idx + 1)}
-              </div>
+              <button
+                className="step-indicator"
+                title="Jump to this step"
+                onClick={() => jumpTo(idx)}
+              >
+                {mark}
+              </button>
               <div className="step-body">
                 <div className="step-title">{step.title}</div>
                 {isCurrent && step.note && (
@@ -199,6 +260,12 @@ export default function RunbookPanel({
                         Type command
                       </button>
                     )}
+                    <button className="btn-ghost btn-sm" onClick={goBack} disabled={currentIdx === 0}>
+                      ‹ Back
+                    </button>
+                    <button className="btn-ghost btn-sm" onClick={() => skipStep(idx)}>
+                      Skip
+                    </button>
                     <button className="btn-primary btn-sm" onClick={() => advanceStep(idx)}>
                       {idx < total - 1 ? 'Done, next ›' : 'Done ✓'}
                     </button>
@@ -212,9 +279,14 @@ export default function RunbookPanel({
 
       <div className="runbook-footer">
         {finished ? (
-          <span className="footer-done">All steps done ✓</span>
+          <span className="footer-done">All steps settled ✓</span>
         ) : (
           <span className="footer-progress">Step {Math.min(currentIdx + 1, total)} of {total}</span>
+        )}
+        {keys.length > 0 && (
+          <button className="btn-ghost btn-sm" onClick={editValues} title="Edit placeholder values">
+            Edit values
+          </button>
         )}
         <button className="btn-ghost btn-sm" onClick={handleClose}>Close</button>
       </div>

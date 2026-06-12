@@ -39,9 +39,17 @@ function search(query: string, lib: ReturnType<typeof useLibrary>, usage: UsageM
   const results: Array<{ item: ResultItem; score: number }> = []
 
   for (const s of lib.snippets) {
-    const sc = Math.max(score(q, s.name), q ? score(q, s.command) : -1, q ? score(q, s.folder ?? '') : -1, q ? 0 : 40)
+    const sc = Math.max(
+      score(q, s.name),
+      q ? score(q, s.command) : -1,
+      q ? score(q, s.description ?? '') : -1,
+      q ? score(q, s.folder ?? '') : -1,
+      q ? 0 : 40
+    )
     if (sc >= 0) {
-      const meta = s.folder ? `${s.folder} · ${s.command}` : s.command
+      // Prefer the description (gap 20), falling back to the command text.
+      const detail = s.description || s.command
+      const meta = s.folder ? `${s.folder} · ${detail}` : detail
       results.push({ item: { key: `s-${s.id}`, id: s.id, label: s.name, meta, target: { kind: 'snippet', item: s } }, score: sc })
     }
   }
@@ -182,6 +190,7 @@ export default function CommandPalette({
         command={snippetForm.command}
         itemId={snippetForm.id}
         actions={actions}
+        placeholders={snippetForm.placeholders}
         onClose={() => { setSnippetForm(null); onClose() }}
       />
     )

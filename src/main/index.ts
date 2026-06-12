@@ -10,6 +10,7 @@ import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
 import { PtyManager } from './pty'
+import * as runlog from './runlog'
 import * as settings from './settings'
 import * as usage from './usage'
 import * as values from './values'
@@ -226,6 +227,11 @@ function registerIpc(): void {
   handle(IPC.DialogPickFile, (event) =>
     library.pickFile(BrowserWindow.fromWebContents(event.sender))
   )
+
+  // Gap 23: runbook run log
+  handle(IPC.RunLogAppend, (_event, entry) => runlog.append(entry as never))
+  handle(IPC.RunLogList, () => runlog.list())
+  handle(IPC.RunLogClear, () => runlog.clear())
 }
 
 /**

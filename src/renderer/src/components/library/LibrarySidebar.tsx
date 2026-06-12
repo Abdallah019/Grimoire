@@ -16,7 +16,7 @@ import '../../library.css'
 
 type EditTarget =
   | { kind: 'snippet'; item?: Partial<Snippet> }
-  | { kind: 'runbook'; item?: Runbook }
+  | { kind: 'runbook'; item?: Partial<Runbook> }
   | { kind: 'connection'; item?: Connection }
 
 type DeleteTarget =
@@ -55,6 +55,19 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [historyOpen, setHistoryOpen] = useState(false)
   const [conflictMsg, setConflictMsg] = useState<string | null>(null)
   const [skippedOpen, setSkippedOpen] = useState(false)
+  const [filter, setFilter] = useState('')
+
+  // Sidebar search (gap 14): filter every section by name/command/host/folder.
+  const q = filter.trim().toLowerCase()
+  const matchSnippet = (s: Snippet): boolean =>
+    !q || [s.name, s.command, s.description, s.folder].some((v) => v?.toLowerCase().includes(q))
+  const matchRunbook = (r: Runbook): boolean =>
+    !q || [r.name, r.description, r.folder].some((v) => v?.toLowerCase().includes(q))
+  const matchConnection = (c: Connection): boolean =>
+    !q || [c.name, c.host, c.folder].some((v) => v?.toLowerCase().includes(q))
+  const fSnippets = lib.snippets.filter(matchSnippet)
+  const fRunbooks = lib.runbooks.filter(matchRunbook)
+  const fConnections = lib.connections.filter(matchConnection)
 
   // Sync foldersCollapsed to localStorage whenever it changes
   useEffect(() => {
@@ -70,6 +83,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   }
 
   const isFolderCollapsed = (sectionKind: string, folderName: string): boolean => {
+    // While filtering, everything is expanded so matches are visible.
+    if (q) return false
     const key = `${sectionKind}/${folderName}`
     // Default: expanded (false)
     return foldersCollapsed[key] ?? false
@@ -159,6 +174,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   return (
     <div className="library-sidebar">
       <div className="library-scroll">
+        <input
+          className="sidebar-search"
+          placeholder="Filter library…"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          spellCheck={false}
+        />
       {lib.error && (
         <div className="library-error">
           <span>Library failed to load</span>
@@ -197,17 +219,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
       {/* ---- Snippets ---- */}
       <Section
         title="Snippets"
-        count={lib.snippets.length}
-        collapsed={collapsed['snippets']}
+        count={fSnippets.length}
+        collapsed={q ? false : collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
       >
-        {lib.snippets.length === 0 ? (
-          <div className="section-empty">No snippets yet — add one to save a command.</div>
+        {fSnippets.length === 0 ? (
+          <div className="section-empty">{q ? 'No matching snippets.' : 'No snippets yet — add one to save a command.'}</div>
         ) : (
           <GroupedItems
             sectionKind="snippets"
-            items={lib.snippets}
+            items={fSnippets}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
@@ -241,17 +263,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
       {/* ---- Runbooks ---- */}
       <Section
         title="Runbooks"
-        count={lib.runbooks.length}
-        collapsed={collapsed['runbooks']}
+        count={fRunbooks.length}
+        collapsed={q ? false : collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
       >
-        {lib.runbooks.length === 0 ? (
-          <div className="section-empty">No runbooks yet — add one to guide a procedure.</div>
+        {fRunbooks.length === 0 ? (
+          <div className="section-empty">{q ? 'No matching runbooks.' : 'No runbooks yet — add one to guide a procedure.'}</div>
         ) : (
           <GroupedItems
             sectionKind="runbooks"
-            items={lib.runbooks}
+            items={fRunbooks}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
@@ -285,8 +307,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
       {/* ---- Connections ---- */}
       <Section
         title="Connections"
-        count={lib.connections.length}
-        collapsed={collapsed['connections']}
+        count={fConnections.length}
+        collapsed={q ? false : collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
         extraActions={
@@ -297,12 +319,12 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           >⤓</button>
         }
       >
-        {lib.connections.length === 0 ? (
-          <div className="section-empty">No connections — add one to save a server.</div>
+        {fConnections.length === 0 ? (
+          <div className="section-empty">{q ? 'No matching connections.' : 'No connections — add one to save a server.'}</div>
         ) : (
           <GroupedItems
             sectionKind="connections"
-            items={lib.connections}
+            items={fConnections}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
@@ -357,6 +379,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           command={snippetForm.command}
           itemId={snippetForm.id}
           actions={actions}
+          placeholders={snippetForm.placeholders}
           onClose={() => setSnippetForm(null)}
         />
       )}
@@ -395,6 +418,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           <RunbookEditor
             initial={editing.item}
             folderSuggestions={runbookFolderSuggestions}
+            connectionOptions={lib.connections.map((c) => ({ id: c.id, name: c.name }))}
             onSave={async (item) => {
               const ok = await saveWithConflictCheck('runbook', item)
               if (ok) setEditing(null)
@@ -423,6 +447,15 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           onPick={(command) => {
             setHistoryOpen(false)
             setEditing({ kind: 'snippet', item: { command } })
+          }}
+          onPickMany={(commands) => {
+            setHistoryOpen(false)
+            setEditing({
+              kind: 'runbook',
+              item: {
+                steps: commands.map((c) => ({ id: crypto.randomUUID(), title: c, command: c }))
+              }
+            })
           }}
           onClose={() => setHistoryOpen(false)}
         />

@@ -56,7 +56,7 @@ export const setRestorePref = (enabled: boolean): void => write(RESTORE_PREF_KEY
 
 export interface RunbookProgress {
   filled: Record<string, string> | null
-  statuses: Array<'pending' | 'current' | 'done'>
+  statuses: Array<'pending' | 'current' | 'done' | 'skipped'>
   currentIdx: number
 }
 
@@ -71,3 +71,18 @@ const ACTIVE_RUNBOOK_KEY = 'grimoire.activeRunbook'
 export const loadActiveRunbookId = (): string | null => read(ACTIVE_RUNBOOK_KEY)
 export const saveActiveRunbookId = (id: string | null): void =>
   id ? write(ACTIVE_RUNBOOK_KEY, id) : remove(ACTIVE_RUNBOOK_KEY)
+
+// ---- Commands typed this session (incl. inside ssh) — for the history picker ----
+
+const SESSION_CMDS_KEY = 'grimoire.sessionCommands'
+const SESSION_CMDS_CAP = 200
+
+export const loadSessionCommands = (): string[] => read<string[]>(SESSION_CMDS_KEY) ?? []
+
+export function addSessionCommand(cmd: string): void {
+  const c = cmd.trim()
+  if (c.length < 3 || c.length > 500) return
+  const list = loadSessionCommands().filter((x) => x !== c)
+  list.unshift(c)
+  write(SESSION_CMDS_KEY, list.slice(0, SESSION_CMDS_CAP))
+}

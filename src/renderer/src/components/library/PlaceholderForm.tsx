@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
 import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
+import type { Placeholder } from '../../../../shared/types'
 import type { TerminalActions } from '../../contracts'
 import '../../library.css'
 
@@ -10,6 +11,8 @@ interface PlaceholderFormProps {
   itemId: string
   actions: TerminalActions
   onClose(): void
+  /** Per-key metadata: label, default, options (dropdown choices). */
+  placeholders?: Placeholder[]
   /** Submit label override (default "Type command"). */
   submitLabel?: string
   /**
@@ -21,8 +24,10 @@ interface PlaceholderFormProps {
 
 interface FieldState {
   key: string
+  label: string
   value: string
   history: string[]
+  options?: string[]
 }
 
 export default function PlaceholderForm({
@@ -30,15 +35,38 @@ export default function PlaceholderForm({
   itemId,
   actions,
   onClose,
+  placeholders,
   submitLabel,
   onComplete
 }: PlaceholderFormProps): ReactElement {
+  const metaFor = (key: string): Placeholder | undefined => placeholders?.find((p) => p.key === key)
   const [fields, setFields] = useState<FieldState[]>(() =>
-    extractPlaceholderKeys(command).map((k) => ({ key: k, value: '', history: [] }))
+    extractPlaceholderKeys(command).map((k) => {
+      const m = metaFor(k)
+      return {
+        key: k,
+        label: m?.label || k,
+        value: m?.default ?? '',
+        history: [],
+        options: m?.options
+      }
+    })
   )
   const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const firstInputRef = useRef<HTMLInputElement>(null)
   const typedRef = useRef(false)
+
+  // Copy the filled command to the clipboard instead of typing it (gap 19) —
+  // useful when there's no open terminal.
+  const copyFilled = async (): Promise<void> => {
+    const values: Record<string, string> = {}
+    for (const f of fields) values[f.key] = f.value
+    await window.api.clipboard.write(fillCommand(command, values))
+    await window.api.values.recordUse(itemId, values)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
 
   // Focus immediately so typing works even before the values load resolves.
   useEffect(() => {
@@ -53,7 +81,8 @@ export default function PlaceholderForm({
       setFields((prev) =>
         prev.map((f) => ({
           ...f,
-          value: f.value === '' && !typedRef.current ? (memory[f.key]?.last ?? '') : f.value,
+          // Last-used value wins over the configured default; never clobber typing.
+          value: !typedRef.current ? (memory[f.key]?.last ?? f.value) : f.value,
           history: memory[f.key] ? [memory[f.key].last, ...memory[f.key].history].filter(Boolean) : []
         }))
       )
@@ -117,23 +146,40 @@ export default function PlaceholderForm({
           {fields.map((f, i) => (
             <div key={f.key} className="field-row">
               <label htmlFor={`ph-${f.key}`} className="field-label">
-                {f.key}
+                {f.label}
               </label>
-              <input
-                id={`ph-${f.key}`}
-                ref={i === 0 ? firstInputRef : undefined}
-                list={f.history.length > 0 ? `ph-list-${f.key}` : undefined}
-                value={f.value}
-                onChange={(e) => setFieldValue(f.key, e.target.value)}
-                className="field-input"
-                autoComplete="off"
-              />
-              {f.history.length > 0 && (
-                <datalist id={`ph-list-${f.key}`}>
-                  {f.history.map((v) => (
-                    <option key={v} value={v} />
+              {f.options && f.options.length > 0 ? (
+                <select
+                  id={`ph-${f.key}`}
+                  className="field-input"
+                  value={f.value}
+                  onChange={(e) => setFieldValue(f.key, e.target.value)}
+                >
+                  {/* Allow the default/last value even if it's not in the list. */}
+                  {!f.options.includes(f.value) && <option value={f.value}>{f.value || '—'}</option>}
+                  {f.options.map((o) => (
+                    <option key={o} value={o}>{o}</option>
                   ))}
-                </datalist>
+                </select>
+              ) : (
+                <>
+                  <input
+                    id={`ph-${f.key}`}
+                    ref={i === 0 ? firstInputRef : undefined}
+                    list={f.history.length > 0 ? `ph-list-${f.key}` : undefined}
+                    value={f.value}
+                    onChange={(e) => setFieldValue(f.key, e.target.value)}
+                    className="field-input"
+                    autoComplete="off"
+                  />
+                  {f.history.length > 0 && (
+                    <datalist id={`ph-list-${f.key}`}>
+                      {f.history.map((v) => (
+                        <option key={v} value={v} />
+                      ))}
+                    </datalist>
+                  )}
+                </>
               )}
             </div>
           ))}
@@ -142,6 +188,11 @@ export default function PlaceholderForm({
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancel
             </button>
+            {!onComplete && (
+              <button type="button" className="btn-ghost" onClick={() => void copyFilled()}>
+                {copied ? 'Copied ✓' : 'Copy'}
+              </button>
+            )}
             <button type="submit" className="btn-primary">
               {submitLabel ?? 'Type command'}
             </button>

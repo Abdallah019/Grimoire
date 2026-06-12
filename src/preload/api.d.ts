@@ -4,6 +4,7 @@ import type {
   LibraryKind,
   LibraryItemMap,
   PtyCreateOptions,
+  RunLogEntry,
   UsageMap
 } from '../shared/types'
 
@@ -91,6 +92,11 @@ export interface RendererApi {
   dialog: {
     /** Open a file picker; returns the chosen absolute path or '' if canceled. */
     pickFile(): Promise<string>
+  }
+  runlog: {
+    append(entry: RunLogEntry): Promise<void>
+    list(): Promise<RunLogEntry[]>
+    clear(): Promise<void>
   }
   values: {
     get(itemId: string): Promise<ItemValues>

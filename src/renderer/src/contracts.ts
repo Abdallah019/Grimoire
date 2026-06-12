@@ -36,5 +36,9 @@ export interface RunbookPanelProps {
   actions: TerminalActions
   /** Title of the terminal currently receiving typed commands; null when none. */
   target: string | null
+  /** Name of the runbook's linked connection (step 0), if any. */
+  connectionName?: string
+  /** Open the linked connection in a new tab. */
+  onOpenConnection?(): void
   onClose(): void
 }

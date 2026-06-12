@@ -9,7 +9,14 @@ import '@xterm/xterm/css/xterm.css'
 import '../../library.css'
 import { APP_SHORTCUT_KEYS, isMod } from '../../lib/keys'
 import { themeById } from '../../lib/themes'
+import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
+
+/** Strip a shell prompt prefix so the captured text is just the command. */
+function stripPrompt(line: string): string {
+  const m = line.match(/^.*?[#$%>]\s+(.*)$/)
+  return (m ? m[1] : line).trim()
+}
 
 interface TerminalPaneProps {
   session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string }
@@ -118,6 +125,14 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
     const disposables = [
       term.onData((data) => {
+        // Capture the command line on Enter — works inside ssh too, since we
+        // read the rendered buffer, not local shell history (gap 9).
+        if (data === '\r') {
+          const buf = term.buffer.active
+          const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? ''
+          const cmd = stripPrompt(line)
+          if (cmd) addSessionCommand(cmd)
+        }
         // Routed by App so broadcast can fan out to sibling panes (gap 8).
         propsRef.current.onInput(data)
       }),
