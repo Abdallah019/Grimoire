@@ -104,7 +104,7 @@ export default function App(): ReactElement {
   // Persist the workspace layout (tabs/connections/cwd, not live shells).
   useEffect(() => {
     if (settings.restoreTabsOnLaunch) saveWorkspaceSnapshot(serializeWorkspace(workspace))
-  })
+  }, [workspace, settings.restoreTabsOnLaunch])
 
   // Reopen the runbook that was in progress at last quit (gap 16).
   useEffect(() => {

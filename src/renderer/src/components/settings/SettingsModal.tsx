@@ -71,11 +71,16 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
 
   // Change location (gap 30)
   const changeLocation = async (): Promise<void> => {
-    const newPath = await window.api.library.pickAndChangeLocation()
-    if (newPath) {
-      setLibraryPath(newPath)
-      await lib.reload()
-      flash('Library moved ✓')
+    try {
+      const newPath = await window.api.library.pickAndChangeLocation()
+      if (newPath) {
+        setLibraryPath(newPath)
+        await lib.reload()
+        flash('Library moved ✓')
+      }
+    } catch {
+      // A copy failed mid-move; main kept the old location.
+      flash('Move failed — library unchanged')
     }
   }
 

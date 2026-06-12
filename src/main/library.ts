@@ -280,7 +280,14 @@ async function pruneBackups(kind: LibraryKind): Promise<void> {
   } catch {
     return
   }
-  allPaths.sort()
+  // Evict by AGE (trailing -<timestamp> in the filename), not lexicographically
+  // by path — otherwise the cap could delete a newer backup of an early-id item
+  // while keeping older backups of a later-id item.
+  const tsOf = (p: string): number => {
+    const stem = p.slice(p.lastIndexOf('/') + 1).replace('.json', '')
+    return parseInt(stem.slice(stem.lastIndexOf('-') + 1), 10) || 0
+  }
+  allPaths.sort((a, b) => tsOf(a) - tsOf(b)) // oldest first
   const excess = allPaths.length - MAX_BACKUPS
   for (let i = 0; i < excess; i++) {
     await unlink(allPaths[i]).catch(() => undefined)
@@ -595,7 +602,8 @@ export async function changeLibraryLocation(newRoot: string): Promise<void> {
   if (!libraryRoot) throw new Error('Library not initialized')
   const oldRoot = libraryRoot
 
-  // Copy existing library files to new location
+  // Copy existing library files to the new location. If ANY file fails to copy,
+  // abort BEFORE switching — never point the app at an incomplete library.
   for (const kind of KINDS) {
     const src = join(oldRoot, kind)
     const dst = join(newRoot, kind)
@@ -607,22 +615,21 @@ export async function changeLibraryLocation(newRoot: string): Promise<void> {
       continue
     }
     for (const file of files) {
-      await copyFile(join(src, file), join(dst, file)).catch(() => undefined)
+      // Throws on failure → IPC rejects, the renderer keeps the old location.
+      await copyFile(join(src, file), join(dst, file))
     }
   }
 
-  // Move .backups and .trash if they exist
+  // Best-effort move of .backups and .trash (non-fatal if they don't move).
   for (const dotDir of ['.backups', '.trash']) {
-    const src = join(oldRoot, dotDir)
-    const dst = join(newRoot, dotDir)
     try {
-      await rename(src, dst)
+      await rename(join(oldRoot, dotDir), join(newRoot, dotDir))
     } catch {
       // ignore: may not exist or cross-device move
     }
   }
 
-  // Re-init to the new root (watcher re-starts, mtimes reset)
+  // Re-init only after all item files copied successfully.
   initLibrary(newRoot)
 }
 

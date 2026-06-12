@@ -45,6 +45,9 @@ export default function RunbookPanel({
   const [memory, setMemory] = useState<ItemValues>({})
   const firstInputRef = useRef<HTMLInputElement>(null)
   const loadedRef = useRef(false)
+  // A runbook run is logged once; re-opening the fill form to edit values
+  // mid-run must not append another run-log entry or usage bump.
+  const loggedRef = useRef(savedValid)
 
   useEffect(() => {
     if (loadedRef.current || keys.length === 0) return
@@ -54,8 +57,9 @@ export default function RunbookPanel({
       setFillValues((prev) => {
         const next = { ...prev }
         for (const k of keys) {
-          // Secret values come from the keychain (below), not the plain store.
-          if (!next[k] && !isSecret(k)) next[k] = mem[k]?.last ?? metaFor(k).default ?? ''
+          // Last-used value wins over the configured default (matches snippet
+          // behaviour); secrets come from the keychain below, not here.
+          if (!isSecret(k) && mem[k]?.last) next[k] = mem[k].last
         }
         return next
       })
@@ -110,20 +114,24 @@ export default function RunbookPanel({
     const normal = withoutSecrets(fillValues)
     const secret: Record<string, string> = {}
     for (const k of keys) if (isSecret(k)) secret[k] = fillValues[k] ?? ''
+    const firstRun = !loggedRef.current
+    loggedRef.current = true
     await Promise.all([
       // Plain stores get non-secret values only; secrets go to the OS keychain.
       window.api.values.recordUse(runbook.id, normal),
       Object.keys(secret).length > 0
         ? window.api.secrets.set(runbook.id, secret)
         : Promise.resolve(),
-      window.api.usage.record(runbook.id),
-      // Run log (gap 23): non-secret inputs only — never logs a secret.
-      window.api.runlog.append({
-        runbookId: runbook.id,
-        name: runbook.name,
-        startedAt: Date.now(),
-        values: normal
-      })
+      // Count usage + log the run only on the first start, not on edit-values.
+      firstRun ? window.api.usage.record(runbook.id) : Promise.resolve(),
+      firstRun
+        ? window.api.runlog.append({
+            runbookId: runbook.id,
+            name: runbook.name,
+            startedAt: Date.now(),
+            values: normal
+          })
+        : Promise.resolve()
     ])
     setFilled(fillValues)
   }
