@@ -51,6 +51,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [snippetForm, setSnippetForm] = useState<Snippet | null>(null)
   const [confirming, setConfirming] = useState<DeleteTarget | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [conflictMsg, setConflictMsg] = useState<string | null>(null)
+  const [skippedOpen, setSkippedOpen] = useState(false)
 
   // Sync foldersCollapsed to localStorage whenever it changes
   useEffect(() => {
@@ -100,6 +102,25 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     }
   }
 
+  // Save with conflict guard
+  const saveWithConflictCheck = async (
+    kind: 'snippet' | 'runbook' | 'connection',
+    item: Snippet | Runbook | Connection
+  ): Promise<boolean> => {
+    let result: Snippet | Runbook | Connection | { conflict: true; kind: string; id: string }
+    if (kind === 'snippet') result = await lib.saveSnippet(item as Snippet)
+    else if (kind === 'runbook') result = await lib.saveRunbook(item as Runbook)
+    else result = await lib.saveConnection(item as Connection)
+
+    if ('conflict' in result) {
+      setConflictMsg(
+        `"${(item as { name: string }).name}" was changed on disk. Reload to see the latest version, or save again to overwrite.`
+      )
+      return false
+    }
+    return true
+  }
+
   // Derive folder suggestions for each kind (sorted, unique, non-empty)
   const snippetFolderSuggestions = Array.from(
     new Set(lib.snippets.map((s) => s.folder).filter((f): f is string => !!f))
@@ -113,6 +134,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     new Set(lib.connections.map((c) => c.folder).filter((f): f is string => !!f))
   ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
 
+  const skippedCount = lib.skippedFiles.length
+
   return (
     <div className="library-sidebar">
       <div className="library-scroll">
@@ -124,6 +147,33 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           </button>
         </div>
       )}
+
+      {/* Skipped-file warning (gap 34) */}
+      {skippedCount > 0 && (
+        <div className="library-warning">
+          <span>{skippedCount} library file{skippedCount !== 1 ? 's' : ''} couldn't be read</span>
+          <button className="btn-ghost btn-sm" onClick={() => setSkippedOpen(true)}>
+            View
+          </button>
+        </div>
+      )}
+
+      {/* Conflict notice (gap 32) */}
+      {conflictMsg && (
+        <div className="library-warning">
+          <span>{conflictMsg}</span>
+          <button
+            className="btn-ghost btn-sm"
+            onClick={() => { setConflictMsg(null); void lib.reload() }}
+          >
+            Reload
+          </button>
+          <button className="btn-ghost btn-sm" onClick={() => setConflictMsg(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ---- Snippets ---- */}
       <Section
         title="Snippets"
@@ -140,11 +190,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             items={lib.snippets}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
             renderItem={(s) => (
               <div key={s.id} className="library-item" onClick={() => pickSnippet(s)}>
                 <div className="item-name">{s.name}</div>
                 <div className="item-meta code">{s.command}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export"
+                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('snippets', s.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -178,11 +234,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             items={lib.runbooks}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
             renderItem={(r) => (
               <div key={r.id} className="library-item" onClick={() => pickRunbook(r)}>
                 <div className="item-name">{r.name}</div>
                 <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export"
+                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('runbooks', r.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -216,11 +278,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             items={lib.connections}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
             renderItem={(c) => (
               <div key={c.id} className="library-item" onClick={() => pickConnection(c)}>
                 <div className="item-name">{c.name}</div>
                 <div className="item-meta code">{c.host}</div>
                 <div className="item-actions">
+                  <button
+                    className="icon-button item-btn"
+                    title="Export"
+                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('connections', c.id) }}
+                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -267,7 +335,10 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           <SnippetEditor
             initial={editing.item}
             folderSuggestions={snippetFolderSuggestions}
-            onSave={async (item) => { await lib.saveSnippet(item); setEditing(null) }}
+            onSave={async (item) => {
+              const ok = await saveWithConflictCheck('snippet', item)
+              if (ok) setEditing(null)
+            }}
             onCancel={() => setEditing(null)}
           />
         </ItemEditorModal>
@@ -277,7 +348,10 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           <RunbookEditor
             initial={editing.item}
             folderSuggestions={runbookFolderSuggestions}
-            onSave={async (item) => { await lib.saveRunbook(item); setEditing(null) }}
+            onSave={async (item) => {
+              const ok = await saveWithConflictCheck('runbook', item)
+              if (ok) setEditing(null)
+            }}
             onCancel={() => setEditing(null)}
           />
         </ItemEditorModal>
@@ -287,7 +361,10 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           <ConnectionEditor
             initial={editing.item}
             folderSuggestions={connectionFolderSuggestions}
-            onSave={async (item) => { await lib.saveConnection(item); setEditing(null) }}
+            onSave={async (item) => {
+              const ok = await saveWithConflictCheck('connection', item)
+              if (ok) setEditing(null)
+            }}
             onCancel={() => setEditing(null)}
           />
         </ItemEditorModal>
@@ -316,6 +393,33 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           </div>
         </div>
       )}
+
+      {/* ---- Skipped files detail modal (gap 34) ---- */}
+      {skippedOpen && (
+        <div className="modal-overlay" onClick={() => setSkippedOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">Unreadable library files</span>
+              <button className="icon-button" onClick={() => setSkippedOpen(false)}>×</button>
+            </div>
+            <p className="settings-hint">
+              These files exist in the library folder but couldn't be read.
+              Fix the JSON or remove the file to clear this warning.
+            </p>
+            <ul style={{ margin: '8px 0', paddingLeft: 20, fontSize: 12 }}>
+              {lib.skippedFiles.map((f) => (
+                <li key={`${f.kind}/${f.filename}`} style={{ marginBottom: 4 }}>
+                  <span className="code">{f.kind}/{f.filename}</span>
+                  {' — '}{f.reason.replace(/-/g, ' ')}
+                </li>
+              ))}
+            </ul>
+            <div className="form-actions">
+              <button className="btn-primary" onClick={() => setSkippedOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -333,6 +437,7 @@ interface GroupedItemsProps<T extends HasFolder> {
   items: T[]
   isFolderCollapsed(sectionKind: string, folderName: string): boolean
   onToggleFolder(sectionKind: string, folderName: string): void
+  onExportFolder(folder: string): void
   renderItem(item: T): ReactElement
 }
 
@@ -341,6 +446,7 @@ function GroupedItems<T extends HasFolder>({
   items,
   isFolderCollapsed,
   onToggleFolder,
+  onExportFolder,
   renderItem
 }: GroupedItemsProps<T>): ReactElement {
   // Split into foldered and loose
@@ -382,6 +488,13 @@ function GroupedItems<T extends HasFolder>({
               <span className="folder-name">{folderName}</span>
               <span className="section-count">{folderItems.length}</span>
             </button>
+            {/* Export folder button (gap 43) */}
+            <button
+              className="icon-button item-btn"
+              title={`Export folder "${folderName}"`}
+              style={{ marginLeft: 'auto', marginRight: 4 }}
+              onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
+            >⤒</button>
             {!isCollapsed && (
               <div className="folder-items">
                 {folderItems.map((item) => renderItem(item))}

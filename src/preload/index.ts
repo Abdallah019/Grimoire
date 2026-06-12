@@ -40,9 +40,18 @@ const api: RendererApi = {
     save: (kind, item) => ipcRenderer.invoke(IPC.LibrarySave, kind, item),
     remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id),
     exportAll: () => ipcRenderer.invoke(IPC.LibraryExportAll),
+    exportItem: (kind, id) => ipcRenderer.invoke(IPC.LibraryExportItem, kind, id),
+    exportFolder: (kind, folder) => ipcRenderer.invoke(IPC.LibraryExportFolder, kind, folder),
     importItems: () => ipcRenderer.invoke(IPC.LibraryImport),
     getLocation: () => ipcRenderer.invoke(IPC.LibraryLocation),
-    revealLocation: () => ipcRenderer.invoke(IPC.LibraryRevealLocation)
+    revealLocation: () => ipcRenderer.invoke(IPC.LibraryRevealLocation),
+    pickAndChangeLocation: () => ipcRenderer.invoke(IPC.LibraryPickAndChangeLocation),
+    listBackups: () => ipcRenderer.invoke(IPC.LibraryBackupList),
+    restoreBackup: (backupId) => ipcRenderer.invoke(IPC.LibraryBackupRestore, backupId),
+    listTrash: () => ipcRenderer.invoke(IPC.LibraryTrashList),
+    restoreFromTrash: (trashId) => ipcRenderer.invoke(IPC.LibraryTrashRestore, trashId),
+    getSkippedFiles: () => ipcRenderer.invoke(IPC.LibrarySkippedFiles),
+    onChanged: (listener) => subscribe<[]>(IPC.LibraryChanged, listener)
   },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),
@@ -60,7 +69,8 @@ const api: RendererApi = {
     read: () => ipcRenderer.invoke(IPC.HistoryRead)
   },
   app: {
-    uninstall: () => ipcRenderer.invoke(IPC.AppUninstall)
+    uninstall: () => ipcRenderer.invoke(IPC.AppUninstall),
+    getVersion: () => ipcRenderer.invoke(IPC.AppVersion)
   }
 }
 

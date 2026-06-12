@@ -130,11 +130,50 @@ function registerIpc(): void {
   handle(IPC.LibraryExportAll, (event) =>
     library.exportAll(BrowserWindow.fromWebContents(event.sender))
   )
+  handle(IPC.LibraryExportItem, (event, kind, id) =>
+    library.exportItem(
+      BrowserWindow.fromWebContents(event.sender),
+      kind as LibraryKind,
+      id as string
+    )
+  )
+  handle(IPC.LibraryExportFolder, (event, kind, folder) =>
+    library.exportFolder(
+      BrowserWindow.fromWebContents(event.sender),
+      kind as LibraryKind,
+      folder as string
+    )
+  )
   handle(IPC.LibraryImport, (event) =>
     library.importItems(BrowserWindow.fromWebContents(event.sender))
   )
   handle(IPC.LibraryLocation, () => library.location())
   handle(IPC.LibraryRevealLocation, () => library.revealLocation())
+  handle(IPC.LibraryPickAndChangeLocation, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const newPath = await library.pickAndChangeLocation(win)
+    if (newPath) {
+      // Persist the new root so it survives restart
+      await config.setLibraryRoot(newPath)
+      // Notify renderer to reload (gap 30)
+      event.sender.send(IPC.LibraryChanged)
+    }
+    return newPath
+  })
+
+  handle(IPC.LibraryBackupList, () => library.listBackups())
+  handle(IPC.LibraryBackupRestore, (_event, backupId) =>
+    library.restoreBackup(backupId as string)
+  )
+
+  handle(IPC.LibraryTrashList, () => library.listTrash())
+  handle(IPC.LibraryTrashRestore, (_event, trashId) =>
+    library.restoreFromTrash(trashId as string)
+  )
+
+  handle(IPC.LibrarySkippedFiles, () => library.getSkippedFiles())
+
+  handle(IPC.AppVersion, () => app.getVersion())
 
   handle(IPC.ValuesGet, (_event, itemId) => values.getValues(itemId as string))
   handle(IPC.ValuesRecordUse, (_event, itemId, used) =>
@@ -287,7 +326,17 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
       callback(false)
     )
-    library.initLibrary(await chooseLibraryRoot())
+    const libraryRoot = await chooseLibraryRoot()
+    library.initLibrary(libraryRoot)
+    library.setAppVersion(app.getVersion())
+
+    // Push fs.watch notifications to all trusted renderer windows (gap 26)
+    library.onLibraryChanged(() => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        win.webContents.send(IPC.LibraryChanged)
+      }
+    })
+
     buildMenu()
     registerIpc()
     createWindow()

@@ -7,6 +7,34 @@ import type {
   UsageMap
 } from '../shared/types'
 
+export interface BackupEntry {
+  backupId: string
+  kind: LibraryKind
+  itemId: string
+  itemName: string
+  timestamp: number
+}
+
+export interface TrashEntry {
+  trashId: string
+  kind: LibraryKind
+  itemId: string
+  itemName: string
+  deletedAt: number
+}
+
+export interface SkippedFile {
+  kind: LibraryKind
+  filename: string
+  reason: 'parse-error' | 'invalid-shape' | 'invalid-id'
+}
+
+export interface SaveConflict {
+  conflict: true
+  kind: LibraryKind
+  id: string
+}
+
 /** The complete surface exposed to the renderer via contextBridge as `window.api`. */
 export interface RendererApi {
   platform: NodeJS.Platform
@@ -21,12 +49,30 @@ export interface RendererApi {
   }
   library: {
     list<K extends LibraryKind>(kind: K): Promise<LibraryItemMap[K][]>
-    save<K extends LibraryKind>(kind: K, item: LibraryItemMap[K]): Promise<LibraryItemMap[K]>
+    save<K extends LibraryKind>(kind: K, item: LibraryItemMap[K]): Promise<LibraryItemMap[K] | SaveConflict>
     remove(kind: LibraryKind, id: string): Promise<void>
     exportAll(): Promise<'saved' | 'canceled'>
+    /** Export a single item to a user-chosen file. */
+    exportItem(kind: LibraryKind, id: string): Promise<'saved' | 'canceled'>
+    /** Export all items in a folder to a user-chosen file. */
+    exportFolder(kind: LibraryKind, folder: string): Promise<'saved' | 'canceled'>
     importItems(): Promise<number>
     getLocation(): Promise<string>
     revealLocation(): Promise<void>
+    /** Open a directory picker, move the library there, return new path ('' = canceled). */
+    pickAndChangeLocation(): Promise<string>
+    /** List backup snapshots, newest first. */
+    listBackups(): Promise<BackupEntry[]>
+    /** Restore a snapshot back to the library. */
+    restoreBackup(backupId: string): Promise<void>
+    /** List items currently in trash. */
+    listTrash(): Promise<TrashEntry[]>
+    /** Restore a trashed item back to the library. */
+    restoreFromTrash(trashId: string): Promise<void>
+    /** List files that failed to parse/validate during the last list() call. */
+    getSkippedFiles(): Promise<SkippedFile[]>
+    /** Subscribe to external-change notifications (fs.watch, debounced). Returns unsubscribe fn. */
+    onChanged(listener: () => void): () => void
   }
   values: {
     get(itemId: string): Promise<ItemValues>
@@ -46,6 +92,8 @@ export interface RendererApi {
   app: {
     /** Confirmation dialog, then: wipe all data, trash the app, quit. */
     uninstall(): Promise<void>
+    /** Returns the Electron app version string (e.g. "0.3.0"). */
+    getVersion(): Promise<string>
   }
 }
 

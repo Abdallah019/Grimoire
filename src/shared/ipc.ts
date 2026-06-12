@@ -21,19 +21,44 @@ export const IPC = {
 
   // invoke: (kind: LibraryKind) => LibraryItemMap[kind][]
   LibraryList: 'library:list',
-  // invoke: (kind: LibraryKind, item: LibraryItemMap[kind]) => LibraryItemMap[kind] (id assigned if empty)
+  // invoke: (kind: LibraryKind, item: LibraryItemMap[kind]) => LibraryItemMap[kind] | SaveConflict
   LibrarySave: 'library:save',
   // invoke: (kind: LibraryKind, id: string) => void
   LibraryDelete: 'library:delete',
 
   // invoke: () => 'saved' | 'canceled'  (everything as one bundle file)
   LibraryExportAll: 'library:exportAll',
+  // invoke: (kind: LibraryKind, id: string) => 'saved' | 'canceled'  (export one item to a file)
+  LibraryExportItem: 'library:exportItem',
+  // invoke: (kind: LibraryKind, folder: string) => 'saved' | 'canceled'  (export all items in a folder)
+  LibraryExportFolder: 'library:exportFolder',
   // invoke: () => number  (open-file dialog; accepts bundles or single-item files)
   LibraryImport: 'library:import',
   // invoke: () => string  (absolute path of the library folder)
   LibraryLocation: 'library:location',
   // invoke: () => void  (open the library folder in Finder/Explorer)
   LibraryRevealLocation: 'library:revealLocation',
+  // invoke: () => string  (open directory picker, move library there; returns new path or '' if canceled)
+  LibraryPickAndChangeLocation: 'library:pickAndChangeLocation',
+
+  // invoke: () => BackupEntry[]  (list backup snapshots, newest first)
+  LibraryBackupList: 'library:backupList',
+  // invoke: (backupId: string) => void  (restore a single snapshot back to its kind folder)
+  LibraryBackupRestore: 'library:backupRestore',
+
+  // invoke: () => TrashEntry[]  (list items currently in trash)
+  LibraryTrashList: 'library:trashList',
+  // invoke: (trashId: string) => void  (restore a trashed item back to its kind folder)
+  LibraryTrashRestore: 'library:trashRestore',
+
+  // invoke: () => SkippedFile[]  (files in library dirs that failed to parse/validate)
+  LibrarySkippedFiles: 'library:skippedFiles',
+
+  // event: () => void  — debounced ~300 ms; fired when external fs changes detected in libraryRoot
+  LibraryChanged: 'library:changed',
+
+  // invoke: () => string  (Electron app version, e.g. "0.3.0")
+  AppVersion: 'app:version',
 
   // invoke: (itemId: string) => ItemValues
   ValuesGet: 'values:get',
