@@ -43,6 +43,10 @@ export interface RendererApi {
   history: {
     read(): Promise<string[]>
   }
+  app: {
+    /** Confirmation dialog, then: wipe all data, trash the app, quit. */
+    uninstall(): Promise<void>
+  }
 }
 
 declare global {

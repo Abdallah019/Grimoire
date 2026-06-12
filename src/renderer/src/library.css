@@ -824,3 +824,18 @@
 .history-button-icon {
   font-size: 13px;
 }
+
+.btn-danger-ghost {
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  background: transparent;
+  color: #f7768e;
+  border: 1px solid #f7768e;
+}
+
+.btn-danger-ghost:hover {
+  background: #f7768e;
+  color: var(--bg);
+}

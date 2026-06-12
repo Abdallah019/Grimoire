@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { BrowserWindow, Menu, app, dialog, ipcMain, session } from 'electron'
+import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
@@ -146,6 +148,58 @@ function registerIpc(): void {
   handle(IPC.SettingsSet, (_event, patch) => settings.setSettings(patch as Partial<AppSettings>))
 
   handle(IPC.HistoryRead, () => readShellHistory())
+
+  handle(IPC.AppUninstall, (event) => uninstall(BrowserWindow.fromWebContents(event.sender)))
+}
+
+/**
+ * Full uninstall: macOS has no hook when an app is trashed, so the cleanup
+ * the OS can't do lives here — wipe all data, trash the bundle, quit.
+ */
+async function uninstall(win: BrowserWindow | null): Promise<void> {
+  const libRoot = library.location()
+  const userData = app.getPath('userData')
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Cancel', 'Delete Everything'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Uninstall Grimoire?',
+    detail:
+      'This permanently deletes:\n' +
+      `• your library — ${libRoot}\n` +
+      '• settings, usage history, and caches\n' +
+      '• the app itself (moved to Trash)\n\n' +
+      'This cannot be undone. Tip: use "Export all" first if you might want your library back.'
+  }
+  const { response } = win
+    ? await dialog.showMessageBox(win, options)
+    : await dialog.showMessageBox(options)
+  if (response !== 1) return
+
+  ptys.killAll()
+  // Data first (library may live outside userData if a custom folder was chosen).
+  await rm(libRoot, { recursive: true, force: true }).catch(() => undefined)
+  await rm(userData, { recursive: true, force: true }).catch(() => undefined)
+  if (process.platform === 'darwin') {
+    const name = app.getName()
+    await rm(join(homedir(), 'Library', 'Caches', name), { recursive: true, force: true }).catch(
+      () => undefined
+    )
+    await rm(join(homedir(), 'Library', 'Saved Application State', 'dev.abdullah.grimoire.savedState'), {
+      recursive: true,
+      force: true
+    }).catch(() => undefined)
+  }
+  // The bundle last — only when packaged (in dev there is no bundle to trash).
+  if (app.isPackaged) {
+    const bundle =
+      process.platform === 'darwin'
+        ? join(dirname(app.getPath('exe')), '..', '..') // …/Grimoire.app
+        : dirname(app.getPath('exe'))
+    await shell.trashItem(bundle).catch(() => undefined)
+  }
+  app.quit()
 }
 
 /**

@@ -123,6 +123,19 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           {status && <span className="export-saved">{status}</span>}
         </div>
 
+        <div className="settings-divider" />
+
+        <label className="field-label">Uninstall</label>
+        <div className="settings-row">
+          <button className="btn-danger-ghost" onClick={() => void window.api.app.uninstall()}>
+            Uninstall Grimoire…
+          </button>
+        </div>
+        <p className="settings-hint">
+          Removes the app and everything it stored — library, settings, caches.
+          You'll be asked to confirm first.
+        </p>
+
         <div className="form-actions">
           <button className="btn-primary" onClick={onClose}>Done</button>
         </div>

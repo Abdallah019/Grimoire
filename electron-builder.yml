@@ -27,6 +27,11 @@ mac:
 win:
   target:
     - nsis
+nsis:
+  # Windows has a real uninstaller — let it remove %APPDATA%\Grimoire too.
+  # (A custom library folder chosen on first run is still removed via the
+  # in-app Uninstall button, which handles any location.)
+  deleteAppDataOnUninstall: true
 linux:
   category: Development
   target:

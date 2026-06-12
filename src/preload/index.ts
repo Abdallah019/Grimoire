@@ -58,6 +58,9 @@ const api: RendererApi = {
   },
   history: {
     read: () => ipcRenderer.invoke(IPC.HistoryRead)
+  },
+  app: {
+    uninstall: () => ipcRenderer.invoke(IPC.AppUninstall)
   }
 }
 

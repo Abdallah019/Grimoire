@@ -51,5 +51,8 @@ export const IPC = {
   SettingsSet: 'settings:set',
 
   // invoke: () => string[]  (recent shell history lines, deduped, most recent first)
-  HistoryRead: 'history:read'
+  HistoryRead: 'history:read',
+
+  // invoke: () => void  (confirm dialog, then delete all data + trash the app + quit)
+  AppUninstall: 'app:uninstall'
 } as const
