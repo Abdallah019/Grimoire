@@ -92,10 +92,62 @@ export default function App(): ReactElement {
     dispatch({ type: 'close-tab', tabId })
   }, [])
 
+  /**
+   * Route a pane's live input. Normally to that pane's own pty; when the tab
+   * has broadcast-input on and is split, to every pane in the tab (gap 8).
+   */
+  const routeInput = useCallback((sessionKey: string, data: string) => {
+    const ws = workspaceRef.current
+    const tab = ws.tabs.find((t) => t.sessions.some((s) => s.key === sessionKey))
+    if (!tab) return
+    if (tab.broadcastInput && tab.sessions.length > 1) {
+      for (const s of tab.sessions) if (s.id) window.api.pty.write(s.id, data)
+    } else {
+      const s = tab.sessions.find((x) => x.key === sessionKey)
+      if (s?.id) window.api.pty.write(s.id, data)
+    }
+  }, [])
+
+  /** Resolve the cwd of the currently focused pane (for new-tab / split). */
+  const getActiveCwd = useCallback(async (): Promise<string | undefined> => {
+    const ws = workspaceRef.current
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (!tab) return undefined
+    const session = tab.sessions.find((s) => s.key === tab.activeSession) ?? tab.sessions[0]
+    if (!session?.id || session.sshHost) return undefined
+    try {
+      const cwd = await window.api.pty.getCwd(session.id)
+      return cwd || undefined
+    } catch {
+      return undefined
+    }
+  }, [])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.repeat || !isMod(event)) return
       const key = event.key.toLowerCase()
+
+      // Tab switching: Mod+1..9 — check this before APP_SHORTCUT_KEYS gating
+      // because digits are only meaningful as tab selectors, not general shortcuts.
+      if (/^[1-9]$/.test(key)) {
+        event.preventDefault()
+        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
+          const idx = Number(key) - 1
+          dispatch({ type: 'select-tab-by-index', index: idx })
+        }
+        return
+      }
+
+      // Mod+[ / Mod+] for prev/next tab
+      if (key === '[' || key === ']') {
+        event.preventDefault()
+        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
+          dispatch({ type: key === '[' ? 'select-prev-tab' : 'select-next-tab' })
+        }
+        return
+      }
+
       if (!APP_SHORTCUT_KEYS.has(key)) return
       event.preventDefault()
       // With a dialog open, tab/sidebar shortcuts must not fire underneath it
@@ -114,7 +166,7 @@ export default function App(): ReactElement {
           }
           break
         case 't':
-          dispatch({ type: 'new-tab' })
+          void getActiveCwd().then((cwd) => dispatch({ type: 'new-tab', cwd }))
           break
         case 'w': {
           const tabId = workspaceRef.current.activeTabId
@@ -122,7 +174,7 @@ export default function App(): ReactElement {
           break
         }
         case 'd':
-          dispatch({ type: 'split-active-tab' })
+          void getActiveCwd().then((cwd) => dispatch({ type: 'split-active-tab', cwd }))
           break
         case 'b':
           setSidebarOpen((open) => !open)
@@ -131,7 +183,7 @@ export default function App(): ReactElement {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeTab])
+  }, [closeTab, getActiveCwd])
 
   const closePalette = useCallback(() => {
     setPaletteOpen(false)
@@ -160,15 +212,16 @@ export default function App(): ReactElement {
           ☰
         </button>
         <Tabs
-          tabs={tabs.map((t) => ({ id: t.id, title: tabTitle(t) }))}
+          tabs={tabs.map((t) => ({ id: t.id, title: tabTitle(t), hasActivity: t.hasActivity, broadcastInput: t.broadcastInput }))}
           activeTabId={activeTabId}
           onSelect={(tabId) => dispatch({ type: 'select-tab', tabId })}
           onClose={closeTab}
+          onToggleBroadcast={(tabId) => dispatch({ type: 'toggle-broadcast', tabId })}
         />
         <button
           className="icon-button"
           title={`New tab (${modLabel}T)`}
-          onClick={() => dispatch({ type: 'new-tab' })}
+          onClick={() => void getActiveCwd().then((cwd) => dispatch({ type: 'new-tab', cwd }))}
         >
           +
         </button>
@@ -201,6 +254,7 @@ export default function App(): ReactElement {
                     key={session.key}
                     session={session}
                     focused={tab.id === activeTabId && session.key === tab.activeSession}
+                    tabActive={tab.id === activeTabId}
                     focusSignal={focusSignal}
                     onFocus={() =>
                       dispatch({ type: 'focus-session', tabId: tab.id, sessionKey: session.key })
@@ -215,6 +269,8 @@ export default function App(): ReactElement {
                     onTitle={(title) =>
                       dispatch({ type: 'session-title', sessionKey: session.key, title })
                     }
+                    onActivity={() => dispatch({ type: 'tab-activity', tabId: tab.id })}
+                    onInput={(data) => routeInput(session.key, data)}
                     registerTyper={(typer) => {
                       if (typer) typersRef.current.set(session.key, typer)
                       else typersRef.current.delete(session.key)

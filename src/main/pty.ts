@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
@@ -14,6 +15,10 @@ export class PtyManager {
   private readonly ptys = new Map<string, pty.IPty>()
   private readonly titleTimers = new Map<string, NodeJS.Timeout>()
   private readonly bySender = new Map<WebContents, Set<string>>()
+  /** pid → pty id, for cwd lookup */
+  private readonly pidToId = new Map<number, string>()
+  /** Track whether a pty is an ssh session (cwd lookup is meaningless for remote). */
+  private readonly sshIds = new Set<string>()
 
   create(opts: PtyCreateOptions, sender: WebContents): string {
     if (opts.sshHost !== undefined) {
@@ -31,11 +36,13 @@ export class PtyManager {
       name: 'xterm-256color',
       cols: opts.cols,
       rows: opts.rows,
-      cwd: homedir(),
+      cwd: opts.cwd || homedir(),
       env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
     })
     const id = randomUUID()
     this.ptys.set(id, proc)
+    if (opts.sshHost) this.sshIds.add(id)
+    if (proc.pid) this.pidToId.set(proc.pid, id)
 
     // Closing the window must reap its shells: on macOS the app outlives the
     // window, and will-quit alone would leave ptys + pollers running forever.
@@ -60,6 +67,8 @@ export class PtyManager {
     proc.onExit(({ exitCode }) => {
       this.clearTitleTimer(id)
       this.ptys.delete(id)
+      if (proc.pid) this.pidToId.delete(proc.pid)
+      this.sshIds.delete(id)
       forgetSenderPty()
       if (!sender.isDestroyed()) sender.send(IPC.PtyExit, id, exitCode)
     })
@@ -107,11 +116,52 @@ export class PtyManager {
     if (!proc) return
     this.clearTitleTimer(id)
     this.ptys.delete(id)
+    if (proc.pid) this.pidToId.delete(proc.pid)
+    this.sshIds.delete(id)
     try {
       proc.kill()
     } catch {
       // process may already be gone
     }
+  }
+
+  /**
+   * Best-effort: return the current working directory of the shell running under
+   * this pty id. Returns '' when unknown (ssh session, Windows, lookup failure).
+   * macOS/Linux: uses lsof to read the cwd of the pty's child pid.
+   */
+  getCwd(id: string): Promise<string> {
+    // ssh panes: cwd is on the remote machine — meaningless locally.
+    if (this.sshIds.has(id)) return Promise.resolve('')
+    const proc = this.ptys.get(id)
+    if (!proc || !proc.pid) return Promise.resolve('')
+    const pid = proc.pid
+
+    return new Promise((resolve) => {
+      if (process.platform === 'win32') {
+        resolve('')
+        return
+      }
+      if (process.platform === 'darwin') {
+        // lsof -a -p <pid> -d cwd -Fn  → line "n<path>"
+        execFile(
+          'lsof',
+          ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'],
+          { timeout: 2000 },
+          (err, stdout) => {
+            if (err || !stdout) { resolve(''); return }
+            const line = stdout.split('\n').find((l) => l.startsWith('n'))
+            resolve(line ? line.slice(1).trim() : '')
+          }
+        )
+      } else {
+        // Linux: /proc/<pid>/cwd is a symlink to the cwd
+        import('node:fs/promises')
+          .then((fsP) => fsP.readlink(`/proc/${pid}/cwd`))
+          .then((cwd) => resolve(cwd))
+          .catch(() => resolve(''))
+      }
+    })
   }
 
   killAll(): void {

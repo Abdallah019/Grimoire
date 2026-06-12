@@ -46,6 +46,18 @@ export interface RendererApi {
     onData(listener: (id: string, data: string) => void): () => void
     onExit(listener: (id: string, exitCode: number) => void): () => void
     onTitle(listener: (id: string, title: string) => void): () => void
+    /** Best-effort cwd of the running pty ('' for ssh, Windows, or on failure). */
+    getCwd(ptyId: string): Promise<string>
+  }
+  terminal: {
+    /** Save scrollback text to a user-chosen file. */
+    saveScrollback(text: string): Promise<'saved' | 'canceled'>
+  }
+  clipboard: {
+    /** Write text to the OS clipboard (via Electron — renderer clipboard is denied). */
+    write(text: string): Promise<void>
+    /** Read text from the OS clipboard. */
+    read(): Promise<string>
   }
   library: {
     list<K extends LibraryKind>(kind: K): Promise<LibraryItemMap[K][]>

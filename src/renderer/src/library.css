@@ -839,3 +839,19 @@
   background: #f7768e;
   color: var(--bg);
 }
+
+/* ---- settings checkbox rows (Batch B) ---- */
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  accent-color: var(--accent);
+}

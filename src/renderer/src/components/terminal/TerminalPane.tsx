@@ -3,6 +3,7 @@ import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, ReactElement } f
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
+import { SerializeAddon } from '@xterm/addon-serialize'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import '../../library.css'
@@ -11,8 +12,10 @@ import { themeById } from '../../lib/themes'
 import { useSettings } from '../../hooks/useSettings'
 
 interface TerminalPaneProps {
-  session: { key: string; sshHost?: string }
+  session: { key: string; sshHost?: string; cwd?: string }
   focused: boolean
+  /** True when this pane's TAB is the active tab (false for any background tab). */
+  tabActive: boolean
   /** Bumped by App when DOM focus should return to this pane (if focused). */
   focusSignal: number
   onFocus(): void
@@ -20,6 +23,13 @@ interface TerminalPaneProps {
   onExited(): void
   /** Foreground process name or OSC title — App shows it on the tab. */
   onTitle(title: string): void
+  /** Output arrived while the tab is in the background — App marks the tab. */
+  onActivity(): void
+  /**
+   * Live keystrokes/paste leave the pane through here so App can route them:
+   * to this pane's pty normally, or to every pane when broadcast is on.
+   */
+  onInput(data: string): void
   /**
    * Hands App a function that types text into this pane (ADR 0002: no auto
    * newline; multi-line text triggers the paste guard and reports 'guarded').
@@ -35,6 +45,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const searchRef = useRef<SearchAddon | null>(null)
+  const serializeRef = useRef<SerializeAddon | null>(null)
   const ptyIdRef = useRef<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -45,6 +56,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   propsRef.current = props
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  // Whether we've already flagged background activity since the last focus.
+  const activityNotifiedRef = useRef(false)
 
   useEffect(() => {
     const container = containerRef.current
@@ -58,13 +71,15 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       cursorBlink: true,
       fontFamily: settingsRef.current.fontFamily,
       fontSize: settingsRef.current.fontSize,
-      scrollback: 10000,
+      scrollback: settingsRef.current.scrollback,
       theme: themeById(settingsRef.current.themeId).xterm
     })
     const fit = new FitAddon()
     const search = new SearchAddon()
+    const serialize = new SerializeAddon()
     term.loadAddon(fit)
     term.loadAddon(search)
+    term.loadAddon(serialize)
     term.open(container)
     try {
       const webgl = new WebglAddon()
@@ -77,6 +92,11 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     termRef.current = term
     fitRef.current = fit
     searchRef.current = search
+    serializeRef.current = serialize
+
+    const saveScrollback = (): void => {
+      void window.api.terminal.saveScrollback(serialize.serialize())
+    }
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown' || !isMod(event)) return true
@@ -86,13 +106,20 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         setFindOpen(true)
         return false
       }
+      if (key === 's') {
+        // Save scrollback to a file (gap 5).
+        event.preventDefault()
+        saveScrollback()
+        return false
+      }
       // App shortcuts bubble to the window handler instead of reaching the shell.
       return !APP_SHORTCUT_KEYS.has(key)
     })
 
     const disposables = [
       term.onData((data) => {
-        if (ptyIdRef.current) window.api.pty.write(ptyIdRef.current, data)
+        // Routed by App so broadcast can fan out to sibling panes (gap 8).
+        propsRef.current.onInput(data)
       }),
       term.onResize(({ cols, rows }) => {
         if (ptyIdRef.current) window.api.pty.resize(ptyIdRef.current, cols, rows)
@@ -101,6 +128,25 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       // over the process-name polling below — last writer wins is fine.
       term.onTitleChange((title) => {
         if (title.trim()) propsRef.current.onTitle(title.trim())
+      }),
+      // Copy-on-select (gap 7): mirror the selection to the OS clipboard.
+      term.onSelectionChange(() => {
+        if (!settingsRef.current.copyOnSelect) return
+        const sel = term.getSelection()
+        if (sel) void window.api.clipboard.write(sel)
+      }),
+      // A bell in a background tab is a finished/attention signal (gap 3).
+      term.onBell(() => {
+        if (!propsRef.current.tabActive && typeof Notification !== 'undefined') {
+          try {
+            // Local OS notification only — no network (ADR 0003).
+            new Notification('Grimoire', {
+              body: `Activity in ${propsRef.current.session.sshHost ?? 'a background tab'}`
+            })
+          } catch {
+            // notifications unavailable — ignore
+          }
+        }
       })
     ]
 
@@ -116,10 +162,27 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     container.addEventListener('paste', onPaste, true)
 
+    // Right-click paste (gap 7): read the OS clipboard and route it like a paste.
+    const onContextMenu = (event: MouseEvent): void => {
+      if (!settingsRef.current.rightClickPaste) return
+      event.preventDefault()
+      void window.api.clipboard.read().then((text) => {
+        if (!text) return
+        if (/[\r\n]/.test(text)) setPendingPaste(text)
+        else propsRef.current.onInput(text)
+      })
+    }
+    container.addEventListener('contextmenu', onContextMenu)
+
     const unsubscribers: Array<() => void> = []
 
     window.api.pty
-      .create({ cols: term.cols, rows: term.rows, sshHost: propsRef.current.session.sshHost })
+      .create({
+        cols: term.cols,
+        rows: term.rows,
+        sshHost: propsRef.current.session.sshHost,
+        cwd: propsRef.current.session.cwd
+      })
       .then((ptyId) => {
         if (disposed) {
           // Effect was cleaned up (e.g. StrictMode double-mount) before the
@@ -141,7 +204,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         })
         unsubscribers.push(
           window.api.pty.onData((id, data) => {
-            if (id === ptyId) term.write(data)
+            if (id !== ptyId) return
+            term.write(data)
+            // Mark the tab if output lands while it's in the background (gap 3).
+            if (!propsRef.current.tabActive && !activityNotifiedRef.current) {
+              activityNotifiedRef.current = true
+              propsRef.current.onActivity()
+            }
           }),
           window.api.pty.onExit((id, exitCode) => {
             if (id !== ptyId) return
@@ -198,6 +267,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       cancelAnimationFrame(rafId)
       observer.disconnect()
       container.removeEventListener('paste', onPaste, true)
+      container.removeEventListener('contextmenu', onContextMenu)
       propsRef.current.registerTyper(null)
       for (const unsubscribe of unsubscribers) unsubscribe()
       for (const disposable of disposables) disposable.dispose()
@@ -206,6 +276,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       termRef.current = null
       fitRef.current = null
       searchRef.current = null
+      serializeRef.current = null
       term.dispose()
     }
   }, [])
@@ -217,8 +288,14 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     term.options.theme = themeById(settings.themeId).xterm
     term.options.fontSize = settings.fontSize
     term.options.fontFamily = settings.fontFamily
+    term.options.scrollback = settings.scrollback
     fitRef.current?.fit()
   }, [settings])
+
+  // Clearing the background-activity latch when the tab comes forward.
+  useEffect(() => {
+    if (props.tabActive) activityNotifiedRef.current = false
+  }, [props.tabActive])
 
   useEffect(() => {
     // Never steal focus back from the paste-guard dialog — keystrokes would
@@ -289,7 +366,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           }}
           onPaste={() => {
             // term.paste respects bracketed-paste mode, so shells that
-            // support it still receive the text as one safe block.
+            // support it still receive the text as one safe block. It flows
+            // through term.onData → App routing (broadcast-aware).
             termRef.current?.paste(pendingPaste)
             setPendingPaste(null)
             termRef.current?.focus()

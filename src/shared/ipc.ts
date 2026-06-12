@@ -79,5 +79,16 @@ export const IPC = {
   HistoryRead: 'history:read',
 
   // invoke: () => void  (confirm dialog, then delete all data + trash the app + quit)
-  AppUninstall: 'app:uninstall'
+  AppUninstall: 'app:uninstall',
+
+  // invoke: (ptyId: string) => string  (best-effort cwd of a running pty; '' on failure / ssh)
+  PtyCwd: 'pty:cwd',
+
+  // invoke: (text: string) => 'saved' | 'canceled'  (save scrollback text to file via dialog)
+  ScrollbackSave: 'scrollback:save',
+
+  // invoke: (text: string) => void  (write to OS clipboard; renderer clipboard is permission-denied)
+  ClipboardWrite: 'clipboard:write',
+  // invoke: () => string  (read OS clipboard text)
+  ClipboardRead: 'clipboard:read'
 } as const

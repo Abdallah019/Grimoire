@@ -1,13 +1,21 @@
 import type { ReactElement } from 'react'
 
+interface TabEntry {
+  id: string
+  title: string
+  hasActivity: boolean
+  broadcastInput: boolean
+}
+
 interface TabsProps {
-  tabs: Array<{ id: string; title: string }>
+  tabs: TabEntry[]
   activeTabId: string | null
   onSelect(tabId: string): void
   onClose(tabId: string): void
+  onToggleBroadcast(tabId: string): void
 }
 
-export default function Tabs({ tabs, activeTabId, onSelect, onClose }: TabsProps): ReactElement {
+export default function Tabs({ tabs, activeTabId, onSelect, onClose, onToggleBroadcast }: TabsProps): ReactElement {
   return (
     <div className="tabs" role="tablist">
       {tabs.map((tab) => (
@@ -15,7 +23,7 @@ export default function Tabs({ tabs, activeTabId, onSelect, onClose }: TabsProps
           key={tab.id}
           role="tab"
           aria-selected={tab.id === activeTabId}
-          className={`tab${tab.id === activeTabId ? ' active' : ''}`}
+          className={`tab${tab.id === activeTabId ? ' active' : ''}${tab.hasActivity ? ' has-activity' : ''}${tab.broadcastInput ? ' broadcasting' : ''}`}
           onMouseDown={(event) => {
             if (event.button === 0) onSelect(tab.id)
           }}
@@ -23,7 +31,22 @@ export default function Tabs({ tabs, activeTabId, onSelect, onClose }: TabsProps
             if (event.button === 1) onClose(tab.id)
           }}
         >
+          {tab.hasActivity && <span className="tab-activity-dot" title="New output" />}
           <span className="tab-title">{tab.title}</span>
+          {tab.broadcastInput && (
+            <span className="tab-broadcast-indicator" title="Broadcast input is on">⊕</span>
+          )}
+          <button
+            className={`tab-broadcast-btn${tab.broadcastInput ? ' active' : ''}`}
+            title={tab.broadcastInput ? 'Broadcast input ON — click to turn off' : 'Broadcast input to all panes'}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleBroadcast(tab.id)
+            }}
+          >
+            ⊕
+          </button>
           <button
             className="tab-close"
             title="Close tab"

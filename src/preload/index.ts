@@ -33,7 +33,15 @@ const api: RendererApi = {
     },
     onData: (listener) => subscribe<[string, string]>(IPC.PtyData, listener),
     onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener),
-    onTitle: (listener) => subscribe<[string, string]>(IPC.PtyTitle, listener)
+    onTitle: (listener) => subscribe<[string, string]>(IPC.PtyTitle, listener),
+    getCwd: (ptyId) => ipcRenderer.invoke(IPC.PtyCwd, ptyId)
+  },
+  terminal: {
+    saveScrollback: (text) => ipcRenderer.invoke(IPC.ScrollbackSave, text)
+  },
+  clipboard: {
+    write: (text) => ipcRenderer.invoke(IPC.ClipboardWrite, text),
+    read: () => ipcRenderer.invoke(IPC.ClipboardRead)
   },
   library: {
     list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),

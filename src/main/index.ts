@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell } from 'electron'
+import { BrowserWindow, Menu, app, clipboard, dialog, globalShortcut, ipcMain, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
@@ -97,7 +97,8 @@ function isPtyCreateOptions(opts: unknown): opts is PtyCreateOptions {
   return (
     typeof o.cols === 'number' &&
     typeof o.rows === 'number' &&
-    (o.sshHost === undefined || typeof o.sshHost === 'string')
+    (o.sshHost === undefined || typeof o.sshHost === 'string') &&
+    (o.cwd === undefined || typeof o.cwd === 'string')
   )
 }
 
@@ -189,6 +190,35 @@ function registerIpc(): void {
   handle(IPC.HistoryRead, () => readShellHistory())
 
   handle(IPC.AppUninstall, (event) => uninstall(BrowserWindow.fromWebContents(event.sender)))
+
+  // Gap 1: cwd lookup for the focused pane (local shells only; ssh → '')
+  handle(IPC.PtyCwd, (_event, id) => {
+    if (typeof id !== 'string') return ''
+    return ptys.getCwd(id)
+  })
+
+  // Gap 4: save scrollback text to a file via native save dialog
+  handle(IPC.ScrollbackSave, async (event, text) => {
+    if (typeof text !== 'string') return 'canceled'
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const { canceled, filePath } = await dialog.showSaveDialog(
+      win ?? BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0],
+      {
+        title: 'Save scrollback',
+        defaultPath: `scrollback-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`,
+        filters: [{ name: 'Text files', extensions: ['txt'] }]
+      }
+    )
+    if (canceled || !filePath) return 'canceled'
+    await writeFile(filePath, text, 'utf8')
+    return 'saved'
+  })
+
+  // Gaps 6/7: OS clipboard (renderer navigator.clipboard is permission-denied)
+  handle(IPC.ClipboardWrite, (_event, text) => {
+    if (typeof text === 'string') clipboard.writeText(text)
+  })
+  handle(IPC.ClipboardRead, () => clipboard.readText())
 }
 
 /**
@@ -322,9 +352,10 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   void app.whenReady().then(async () => {
-    // The renderer needs no browser permissions (camera, geolocation, …) — deny all.
-    session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
-      callback(false)
+    // The renderer needs no browser permissions except local desktop notifications
+    // (gap 3: alert when a background tab rings the bell). Everything else denied.
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
+      callback(permission === 'notifications')
     )
     const libraryRoot = await chooseLibraryRoot()
     library.initLibrary(libraryRoot)
@@ -340,6 +371,48 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu()
     registerIpc()
     createWindow()
+
+    // Gap 5: global summon hotkey — show/hide the window (quake-style toggle).
+    // Re-register whenever settings change; unregister on quit.
+    let registeredSummonKey = ''
+    function registerSummonHotkey(accelerator: string): void {
+      if (registeredSummonKey) {
+        try { globalShortcut.unregister(registeredSummonKey) } catch { /* ignore */ }
+        registeredSummonKey = ''
+      }
+      if (!accelerator) return
+      try {
+        const ok = globalShortcut.register(accelerator, () => {
+          const win = BrowserWindow.getAllWindows()[0]
+          if (!win) return
+          if (win.isFocused()) {
+            win.hide()
+          } else {
+            if (win.isMinimized()) win.restore()
+            win.show()
+            win.focus()
+          }
+        })
+        if (ok) registeredSummonKey = accelerator
+      } catch {
+        // Accelerator parse error — silently ignore
+      }
+    }
+
+    // Load initial hotkey from settings
+    settings.getSettings().then((s) => {
+      registerSummonHotkey(s.summonHotkey)
+    }).catch(() => undefined)
+
+    // Re-register when settings are updated: hook into the existing SettingsSet handle
+    // by listening on the ipcMain invoke channel (prefixed by Electron internally).
+    // The cleaner approach: extend SettingsSet handler to notify us.
+    settings.onSettingsChanged(() => {
+      settings.getSettings().then((s) => {
+        registerSummonHotkey(s.summonHotkey)
+      }).catch(() => undefined)
+    })
+
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
@@ -349,5 +422,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit()
   })
 
-  app.on('will-quit', () => ptys.killAll())
+  app.on('will-quit', () => {
+    ptys.killAll()
+    globalShortcut.unregisterAll()
+  })
 }

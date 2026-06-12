@@ -10,6 +10,7 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const { settings, update } = useSettings()
   const lib = useLibrary()
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
+  const [summonDraft, setSummonDraft] = useState(settings.summonHotkey)
   const [libraryPath, setLibraryPath] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [appVersion, setAppVersion] = useState('')
@@ -164,6 +165,58 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         <p className="settings-hint">
           Changes apply immediately and are saved on this machine.
         </p>
+
+        <label className="field-label" htmlFor="set-scrollback">Scrollback lines</label>
+        <div className="settings-row">
+          <input
+            id="set-scrollback"
+            type="range"
+            min={1000}
+            max={100000}
+            step={1000}
+            value={settings.scrollback}
+            onChange={(e) => update({ scrollback: Number(e.target.value) })}
+          />
+          <span className="settings-value">{settings.scrollback.toLocaleString()}</span>
+        </div>
+
+        <label className="field-label" htmlFor="set-summon">Global summon hotkey</label>
+        <input
+          id="set-summon"
+          className="field-input code-input"
+          value={summonDraft}
+          spellCheck={false}
+          onChange={(e) => setSummonDraft(e.target.value)}
+          onBlur={() => {
+            if (summonDraft.trim() && summonDraft !== settings.summonHotkey) {
+              update({ summonHotkey: summonDraft.trim() })
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          }}
+        />
+        <p className="settings-hint">
+          Electron accelerator, e.g. <code>CommandOrControl+Shift+`</code>. Shows/hides Grimoire
+          from anywhere. Takes effect immediately.
+        </p>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.copyOnSelect}
+            onChange={(e) => update({ copyOnSelect: e.target.checked })}
+          />
+          <span>Copy text to clipboard on selection</span>
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.rightClickPaste}
+            onChange={(e) => update({ rightClickPaste: e.target.checked })}
+          />
+          <span>Right-click pastes from clipboard</span>
+        </label>
 
         <div className="settings-divider" />
 

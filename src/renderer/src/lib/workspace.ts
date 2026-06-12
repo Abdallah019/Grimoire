@@ -7,6 +7,8 @@ export interface SessionDesc {
   id: string | null
   /** When set, the pty runs `ssh <sshHost>` instead of the local shell. */
   sshHost?: string
+  /** Starting directory for local shell sessions. */
+  cwd?: string
   title: string
 }
 
@@ -17,6 +19,10 @@ export interface TabState {
   sessions: SessionDesc[]
   /** Key of the focused session within this tab. */
   activeSession: string
+  /** True when the tab has unread output since last focus. */
+  hasActivity: boolean
+  /** When true, keyboard input is mirrored to all panes in this tab. */
+  broadcastInput: boolean
 }
 
 export interface WorkspaceState {
@@ -25,25 +31,30 @@ export interface WorkspaceState {
 }
 
 export type WorkspaceAction =
-  | { type: 'new-tab' }
+  | { type: 'new-tab'; cwd?: string }
   | { type: 'open-connection'; connection: Connection }
   | { type: 'select-tab'; tabId: string }
+  | { type: 'select-tab-by-index'; index: number }
+  | { type: 'select-next-tab' }
+  | { type: 'select-prev-tab' }
   | { type: 'close-tab'; tabId: string }
-  | { type: 'split-active-tab' }
+  | { type: 'split-active-tab'; cwd?: string }
   | { type: 'focus-session'; tabId: string; sessionKey: string }
   | { type: 'pty-created'; sessionKey: string; ptyId: string }
   | { type: 'session-exited'; sessionKey: string }
   | { type: 'session-title'; sessionKey: string; title: string }
+  | { type: 'tab-activity'; tabId: string }
+  | { type: 'toggle-broadcast'; tabId: string }
 
 const uid = (): string => crypto.randomUUID()
 
-function makeSession(title: string, sshHost?: string): SessionDesc {
-  return { key: uid(), id: null, sshHost, title }
+function makeSession(title: string, sshHost?: string, cwd?: string): SessionDesc {
+  return { key: uid(), id: null, sshHost, cwd, title }
 }
 
-function makeShellTab(): TabState {
-  const session = makeSession('Shell')
-  return { id: uid(), title: 'Shell', sessions: [session], activeSession: session.key }
+function makeShellTab(cwd?: string): TabState {
+  const session = makeSession('Shell', undefined, cwd)
+  return { id: uid(), title: 'Shell', sessions: [session], activeSession: session.key, hasActivity: false, broadcastInput: false }
 }
 
 export function initialWorkspace(): WorkspaceState {
@@ -65,7 +76,7 @@ function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
     case 'new-tab': {
-      const tab = makeShellTab()
+      const tab = makeShellTab(action.cwd)
       return { tabs: [...state.tabs, tab], activeTabId: tab.id }
     }
     case 'open-connection': {
@@ -74,14 +85,51 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         id: uid(),
         title: action.connection.name,
         sessions: [session],
-        activeSession: session.key
+        activeSession: session.key,
+        hasActivity: false,
+        broadcastInput: false
       }
       return { tabs: [...state.tabs, tab], activeTabId: tab.id }
     }
     case 'select-tab':
-      return state.tabs.some((t) => t.id === action.tabId)
-        ? { ...state, activeTabId: action.tabId }
-        : state
+      if (!state.tabs.some((t) => t.id === action.tabId)) return state
+      return {
+        ...state,
+        activeTabId: action.tabId,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, hasActivity: false } : t
+        )
+      }
+    case 'select-tab-by-index': {
+      const idx = action.index >= state.tabs.length ? state.tabs.length - 1 : action.index
+      const tab = state.tabs[idx]
+      if (!tab) return state
+      return {
+        ...state,
+        activeTabId: tab.id,
+        tabs: state.tabs.map((t) => t.id === tab.id ? { ...t, hasActivity: false } : t)
+      }
+    }
+    case 'select-next-tab': {
+      if (state.tabs.length === 0) return state
+      const idx = state.tabs.findIndex((t) => t.id === state.activeTabId)
+      const next = state.tabs[(idx + 1) % state.tabs.length]
+      return {
+        ...state,
+        activeTabId: next.id,
+        tabs: state.tabs.map((t) => t.id === next.id ? { ...t, hasActivity: false } : t)
+      }
+    }
+    case 'select-prev-tab': {
+      if (state.tabs.length === 0) return state
+      const idx = state.tabs.findIndex((t) => t.id === state.activeTabId)
+      const prev = state.tabs[(idx - 1 + state.tabs.length) % state.tabs.length]
+      return {
+        ...state,
+        activeTabId: prev.id,
+        tabs: state.tabs.map((t) => t.id === prev.id ? { ...t, hasActivity: false } : t)
+      }
+    }
     case 'close-tab':
       return removeTab(state, action.tabId)
     case 'split-active-tab': {
@@ -89,7 +137,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       if (!tab || tab.sessions.length >= 2) return state
       const focused = tab.sessions.find((s) => s.key === tab.activeSession) ?? tab.sessions[0]
       // The new pane targets the same host as the one being split.
-      const session = makeSession(focused.title, focused.sshHost)
+      const session = makeSession(focused.title, focused.sshHost, action.cwd)
       return {
         ...state,
         tabs: state.tabs.map((t) =>
@@ -106,7 +154,25 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       return {
         activeTabId: action.tabId,
         tabs: state.tabs.map((t) =>
-          t.id === tab.id ? { ...t, activeSession: action.sessionKey } : t
+          t.id === tab.id ? { ...t, activeSession: action.sessionKey, hasActivity: false } : t
+        )
+      }
+    }
+    case 'tab-activity': {
+      // Only mark activity for tabs that are NOT currently active
+      if (action.tabId === state.activeTabId) return state
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, hasActivity: true } : t
+        )
+      }
+    }
+    case 'toggle-broadcast': {
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, broadcastInput: !t.broadcastInput } : t
         )
       }
     }

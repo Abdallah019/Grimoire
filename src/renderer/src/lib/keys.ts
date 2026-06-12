@@ -12,5 +12,10 @@ export function isMod(event: KeyboardEvent): boolean {
  * mod+<key> combos owned by the app shell (palette, tabs, split, sidebar).
  * TerminalPane returns these to the browser so they bubble to the window
  * handler instead of being sent to the shell as control characters.
+ * Digit keys 1-9 and [ ] are added for tab switching.
  */
-export const APP_SHORTCUT_KEYS: ReadonlySet<string> = new Set(['k', 't', 'w', 'd', 'b'])
+export const APP_SHORTCUT_KEYS: ReadonlySet<string> = new Set([
+  'k', 't', 'w', 'd', 'b',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9',
+  '[', ']'
+])

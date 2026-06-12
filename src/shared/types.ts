@@ -76,12 +76,24 @@ export interface AppSettings {
   themeId: string
   fontSize: number
   fontFamily: string
+  /** Terminal scrollback line count (1000–100000). */
+  scrollback: number
+  /** Global summon hotkey accelerator (Electron format, e.g. "CommandOrControl+Shift+`"). */
+  summonHotkey: string
+  /** Copy selected text to clipboard on selection change. */
+  copyOnSelect: boolean
+  /** Right-click pastes clipboard text. */
+  rightClickPaste: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   themeId: 'tokyo-night',
   fontSize: 13,
-  fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace'
+  fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace',
+  scrollback: 10000,
+  summonHotkey: 'CommandOrControl+Shift+`',
+  copyOnSelect: false,
+  rightClickPaste: false
 }
 
 export interface PtyCreateOptions {
@@ -89,6 +101,8 @@ export interface PtyCreateOptions {
   rows: number
   /** When set, the pty runs `ssh <sshHost>` instead of the default local shell. */
   sshHost?: string
+  /** Starting directory for the pty; falls back to homedir() when omitted. */
+  cwd?: string
 }
 
 /** Extract `{{key}}` placeholder keys from a command string, in order, deduplicated. */
