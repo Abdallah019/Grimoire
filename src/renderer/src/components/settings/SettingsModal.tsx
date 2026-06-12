@@ -217,6 +217,14 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           />
           <span>Right-click pastes from clipboard</span>
         </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.restoreTabsOnLaunch}
+            onChange={(e) => update({ restoreTabsOnLaunch: e.target.checked })}
+          />
+          <span>Reopen tabs &amp; connections on launch</span>
+        </label>
 
         <div className="settings-divider" />
 

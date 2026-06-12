@@ -29,6 +29,7 @@ function sanitize(patch: Partial<AppSettings>): Partial<AppSettings> {
   }
   if (typeof patch.copyOnSelect === 'boolean') out.copyOnSelect = patch.copyOnSelect
   if (typeof patch.rightClickPaste === 'boolean') out.rightClickPaste = patch.rightClickPaste
+  if (typeof patch.restoreTabsOnLaunch === 'boolean') out.restoreTabsOnLaunch = patch.restoreTabsOnLaunch
   return out
 }
 

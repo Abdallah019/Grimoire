@@ -10,9 +10,36 @@ import Tabs from './components/terminal/Tabs'
 import TerminalPane from './components/terminal/TerminalPane'
 import { APP_SHORTCUT_KEYS, isMod, modLabel } from './lib/keys'
 import { themeById } from './lib/themes'
-import { initialWorkspace, workspaceReducer } from './lib/workspace'
+import {
+  initialWorkspace,
+  restoreWorkspace,
+  serializeWorkspace,
+  workspaceReducer
+} from './lib/workspace'
 import type { TabState } from './lib/workspace'
+import {
+  clearRunbookProgress,
+  clearWorkspaceSnapshot,
+  loadActiveRunbookId,
+  loadWorkspaceSnapshot,
+  restorePrefEnabled,
+  saveActiveRunbookId,
+  saveWorkspaceSnapshot,
+  setRestorePref
+} from './lib/persist'
 import { useSettings } from './hooks/useSettings'
+
+/** Reducer init: restore the previous layout when enabled, else one shell. */
+function initWorkspace(): ReturnType<typeof initialWorkspace> {
+  if (restorePrefEnabled()) {
+    const snap = loadWorkspaceSnapshot()
+    if (snap) {
+      const restored = restoreWorkspace(snap)
+      if (restored) return restored
+    }
+  }
+  return initialWorkspace()
+}
 
 /** Tab label: the focused session's live title, falling back to the tab's own. */
 function tabTitle(tab: TabState): string {
@@ -21,7 +48,7 @@ function tabTitle(tab: TabState): string {
 }
 
 export default function App(): ReactElement {
-  const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initialWorkspace)
+  const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initWorkspace)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -50,6 +77,33 @@ export default function App(): ReactElement {
       document.documentElement.style.setProperty(key, value)
     }
   }, [settings.themeId])
+
+  // Mirror the restore preference to localStorage so the synchronous reducer
+  // init (next launch) can read it, and stop/clear snapshots when disabled.
+  useEffect(() => {
+    setRestorePref(settings.restoreTabsOnLaunch)
+    if (!settings.restoreTabsOnLaunch) clearWorkspaceSnapshot()
+  }, [settings.restoreTabsOnLaunch])
+
+  // Persist the workspace layout (tabs/connections/cwd, not live shells).
+  useEffect(() => {
+    if (settings.restoreTabsOnLaunch) saveWorkspaceSnapshot(serializeWorkspace(workspace))
+  })
+
+  // Reopen the runbook that was in progress at last quit (gap 16).
+  useEffect(() => {
+    const id = loadActiveRunbookId()
+    if (!id) return
+    void window.api.library.list('runbooks').then((runbooks) => {
+      const found = runbooks.find((r) => r.id === id)
+      if (found) {
+        setActiveRunbook(found)
+        setRunbookNonce((n) => n + 1)
+      } else {
+        saveActiveRunbookId(null)
+      }
+    })
+  }, [])
 
   const { tabs, activeTabId } = workspace
   const workspaceRef = useRef(workspace)
@@ -194,10 +248,15 @@ export default function App(): ReactElement {
     setPaletteOpen(false)
     setActiveRunbook(runbook)
     setRunbookNonce((n) => n + 1)
+    saveActiveRunbookId(runbook.id)
   }, [])
 
   const closeRunbook = useCallback(() => {
-    setActiveRunbook(null)
+    setActiveRunbook((rb) => {
+      if (rb) clearRunbookProgress(rb.id)
+      return null
+    })
+    saveActiveRunbookId(null)
     refocusTerminal()
   }, [refocusTerminal])
 

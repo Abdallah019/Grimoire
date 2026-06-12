@@ -1,4 +1,5 @@
 import type { Connection } from '../contracts'
+import type { WorkspaceSnapshot } from './persist'
 
 export interface SessionDesc {
   /** Stable pane key, assigned synchronously at session creation. */
@@ -60,6 +61,41 @@ function makeShellTab(cwd?: string): TabState {
 export function initialWorkspace(): WorkspaceState {
   const tab = makeShellTab()
   return { tabs: [tab], activeTabId: tab.id }
+}
+
+/** Capture the restorable shape of the workspace (no live pty ids). */
+export function serializeWorkspace(state: WorkspaceState): WorkspaceSnapshot {
+  return {
+    activeTabIndex: Math.max(0, state.tabs.findIndex((t) => t.id === state.activeTabId)),
+    tabs: state.tabs.map((t) => ({
+      title: t.title,
+      broadcastInput: t.broadcastInput,
+      activeSessionIndex: Math.max(0, t.sessions.findIndex((s) => s.key === t.activeSession)),
+      sessions: t.sessions.map((s) => ({ title: s.title, sshHost: s.sshHost, cwd: s.cwd }))
+    }))
+  }
+}
+
+/** Rebuild a workspace from a snapshot, minting fresh keys (ptys respawn). */
+export function restoreWorkspace(snap: WorkspaceSnapshot): WorkspaceState | null {
+  if (!snap?.tabs?.length) return null
+  const tabs: TabState[] = snap.tabs
+    .filter((t) => t.sessions?.length)
+    .map((t) => {
+      const sessions = t.sessions.map((s) => makeSession(s.title || 'Shell', s.sshHost, s.cwd))
+      const activeIdx = Math.min(Math.max(0, t.activeSessionIndex), sessions.length - 1)
+      return {
+        id: uid(),
+        title: t.title || 'Shell',
+        sessions,
+        activeSession: sessions[activeIdx].key,
+        hasActivity: false,
+        broadcastInput: !!t.broadcastInput
+      }
+    })
+  if (!tabs.length) return null
+  const activeIdx = Math.min(Math.max(0, snap.activeTabIndex), tabs.length - 1)
+  return { tabs, activeTabId: tabs[activeIdx].id }
 }
 
 function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {

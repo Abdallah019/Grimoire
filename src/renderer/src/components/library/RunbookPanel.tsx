@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { RunbookPanelProps } from '../../contracts'
 import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
 import type { ItemValues } from '../../../../shared/types'
+import { loadRunbookProgress, saveRunbookProgress } from '../../lib/persist'
 import '../../library.css'
 
 type StepStatus = 'pending' | 'current' | 'done'
@@ -16,10 +17,16 @@ export default function RunbookPanel({
   const allCommands = runbook.steps.map((s) => s.command ?? '').join(' ')
   const keys = extractPlaceholderKeys(allCommands)
 
+  // Restore in-progress state from a previous session, if any (gap 16).
+  const saved = loadRunbookProgress(runbook.id)
+  const savedValid = saved && saved.statuses.length === runbook.steps.length
+
   // Phase 1: fill placeholders before starting.
-  const [filled, setFilled] = useState<Record<string, string> | null>(keys.length === 0 ? {} : null)
+  const [filled, setFilled] = useState<Record<string, string> | null>(
+    savedValid ? saved.filled : keys.length === 0 ? {} : null
+  )
   const [fillValues, setFillValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(keys.map((k) => [k, '']))
+    Object.fromEntries(keys.map((k) => [k, savedValid && saved.filled ? saved.filled[k] ?? '' : '']))
   )
   // Last-used values pre-fill the form, same as snippet forms (history dropdowns too).
   const [memory, setMemory] = useState<ItemValues>({})
@@ -45,14 +52,19 @@ export default function RunbookPanel({
     })
   }, [runbook.id])
 
-  const [currentIdx, setCurrentIdx] = useState(0)
+  const [currentIdx, setCurrentIdx] = useState(savedValid ? saved.currentIdx : 0)
   const [statuses, setStatuses] = useState<StepStatus[]>(() =>
-    runbook.steps.map((_, i) => (i === 0 ? 'current' : 'pending'))
+    savedValid ? saved.statuses : runbook.steps.map((_, i) => (i === 0 ? 'current' : 'pending'))
   )
 
   const total = runbook.steps.length
   const doneCount = statuses.filter((s) => s === 'done').length
   const finished = doneCount === total
+
+  // Persist progress so a quit/crash mid-runbook can resume (gap 16).
+  useEffect(() => {
+    if (filled !== null) saveRunbookProgress(runbook.id, { filled, statuses, currentIdx })
+  }, [runbook.id, filled, statuses, currentIdx])
 
   // A runbook with no placeholders "starts" on mount; count that as a use.
   useEffect(() => {

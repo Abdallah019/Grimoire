@@ -84,6 +84,8 @@ export interface AppSettings {
   copyOnSelect: boolean
   /** Right-click pastes clipboard text. */
   rightClickPaste: boolean
+  /** Reopen the previous tabs/connections on launch. */
+  restoreTabsOnLaunch: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -93,7 +95,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scrollback: 10000,
   summonHotkey: 'CommandOrControl+Shift+`',
   copyOnSelect: false,
-  rightClickPaste: false
+  rightClickPaste: false,
+  restoreTabsOnLaunch: true
 }
 
 export interface PtyCreateOptions {
