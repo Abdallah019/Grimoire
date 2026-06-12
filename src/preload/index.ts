@@ -70,6 +70,15 @@ const api: RendererApi = {
     list: () => ipcRenderer.invoke(IPC.RunLogList),
     clear: () => ipcRenderer.invoke(IPC.RunLogClear)
   },
+  secrets: {
+    get: (itemId) => ipcRenderer.invoke(IPC.SecretsGet, itemId),
+    set: (itemId, values) => ipcRenderer.invoke(IPC.SecretsSet, itemId, values)
+  },
+  activity: {
+    record: (entry) => ipcRenderer.invoke(IPC.ActivityRecord, entry),
+    list: () => ipcRenderer.invoke(IPC.ActivityList),
+    clear: () => ipcRenderer.invoke(IPC.ActivityClear)
+  },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),
     recordUse: (itemId, used) => ipcRenderer.invoke(IPC.ValuesRecordUse, itemId, used)

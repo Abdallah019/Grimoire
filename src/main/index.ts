@@ -6,11 +6,13 @@ import { BrowserWindow, Menu, app, clipboard, dialog, globalShortcut, ipcMain, s
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
+import * as activity from './activity'
 import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
 import { PtyManager } from './pty'
 import * as runlog from './runlog'
+import * as secrets from './secrets'
 import * as settings from './settings'
 import * as usage from './usage'
 import * as values from './values'
@@ -232,6 +234,17 @@ function registerIpc(): void {
   handle(IPC.RunLogAppend, (_event, entry) => runlog.append(entry as never))
   handle(IPC.RunLogList, () => runlog.list())
   handle(IPC.RunLogClear, () => runlog.clear())
+
+  // Gap 36: secret placeholder values (OS keychain via safeStorage)
+  handle(IPC.SecretsGet, (_event, itemId) => secrets.getForItem(itemId as string))
+  handle(IPC.SecretsSet, (_event, itemId, vals) =>
+    secrets.setForItem(itemId as string, vals as Record<string, string>)
+  )
+
+  // Gap 37: local activity log of commands typed via the library
+  handle(IPC.ActivityRecord, (_event, entry) => activity.record(entry as never))
+  handle(IPC.ActivityList, () => activity.list())
+  handle(IPC.ActivityClear, () => activity.clear())
 }
 
 /**

@@ -102,5 +102,17 @@ export const IPC = {
   // invoke: () => RunLogEntry[]  (recent runbook runs, newest first)
   RunLogList: 'runlog:list',
   // invoke: () => void  (clear the run log)
-  RunLogClear: 'runlog:clear'
+  RunLogClear: 'runlog:clear',
+
+  // invoke: (itemId: string) => Record<string,string>  (decrypted secret values for an item)
+  SecretsGet: 'secrets:get',
+  // invoke: (itemId: string, values: Record<string,string>) => void  (encrypt + store in keychain)
+  SecretsSet: 'secrets:set',
+
+  // invoke: (entry: ActivityEntry) => void  (append to the local activity log)
+  ActivityRecord: 'activity:record',
+  // invoke: () => ActivityEntry[]
+  ActivityList: 'activity:list',
+  // invoke: () => void
+  ActivityClear: 'activity:clear'
 } as const

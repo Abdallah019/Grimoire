@@ -926,3 +926,24 @@
 }
 
 .ph-meta-row .field-input { font-size: 12px; padding: 4px 6px; }
+
+/* ---- security/context (Batch F) ---- */
+
+.danger-banner {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #f7768e;
+  background: color-mix(in srgb, #f7768e 10%, var(--bg));
+  border: 1px solid #f7768e;
+  border-radius: 5px;
+}
+
+.ph-secret {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}

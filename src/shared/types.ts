@@ -9,6 +9,8 @@ export interface Placeholder {
   default?: string
   /** Fixed choices — renders a dropdown instead of a free text field. */
   options?: string[]
+  /** Masked input; the value is kept in the OS keychain, never in plain files (gap 36). */
+  secret?: boolean
 }
 
 /** A single saved command with placeholders. */
@@ -20,6 +22,10 @@ export interface Snippet {
   /** Command text with `{{key}}` placeholder slots. */
   command: string
   placeholders: Placeholder[]
+  /** Require a confirmation before typing this command (gap 38). */
+  dangerous?: boolean
+  /** Hide the delete button to protect a canonical item (gap 39). */
+  locked?: boolean
 }
 
 /** One item in a runbook: a description plus an optional command; may be note-only. */
@@ -29,6 +35,8 @@ export interface RunbookStep {
   note?: string
   /** Optional command with `{{key}}` slots; keys resolve from the runbook-level fill. */
   command?: string
+  /** Require a confirmation before typing this step's command (gap 38). */
+  dangerous?: boolean
 }
 
 /** An ordered list of steps for a procedure. Placeholders are filled once, at start. */
@@ -41,6 +49,8 @@ export interface Runbook {
   connectionId?: string
   placeholders: Placeholder[]
   steps: RunbookStep[]
+  /** Hide the delete button to protect a compliance procedure (gap 39). */
+  locked?: boolean
 }
 
 /** One recorded runbook execution, for the local run log (gap 23). */
@@ -49,6 +59,15 @@ export interface RunLogEntry {
   name: string
   startedAt: number
   values: Record<string, string>
+}
+
+/** One entry in the local activity log of commands typed via the library (gap 37). */
+export interface ActivityEntry {
+  at: number
+  kind: 'snippet' | 'runbook-step'
+  name: string
+  /** The command TEMPLATE (unfilled), so secret values never reach the log. */
+  command: string
 }
 
 /** A saved host that opens a terminal tab via the system `ssh` command. */
@@ -62,6 +81,8 @@ export interface Connection {
   color?: string
   /** Extra ssh arguments, e.g. "-p 2222 -L 8080:localhost:80 -J bastion". */
   sshOptions?: string
+  /** Hide the delete button to protect a canonical connection (gap 39). */
+  locked?: boolean
 }
 
 /** Small fixed palette offered for Connection.color (prod=red, etc.). */

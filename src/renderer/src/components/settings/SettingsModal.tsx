@@ -4,7 +4,7 @@ import { THEMES } from '../../lib/themes'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import type { BackupEntry, TrashEntry } from '../../../../preload/api'
-import type { RunLogEntry } from '../../../../shared/types'
+import type { ActivityEntry, RunLogEntry } from '../../../../shared/types'
 import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
@@ -33,6 +33,15 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const openRunlog = async (): Promise<void> => {
     setRunlogOpen(true)
     setRunlog(await window.api.runlog.list())
+  }
+
+  // Activity-log panel state (gap 37)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [activity, setActivity] = useState<ActivityEntry[]>([])
+
+  const openActivity = async (): Promise<void> => {
+    setActivityOpen(true)
+    setActivity(await window.api.activity.list())
   }
 
   useEffect(() => {
@@ -278,6 +287,9 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           <button className="btn-ghost" onClick={() => void openRunlog()}>
             Runbook log…
           </button>
+          <button className="btn-ghost" onClick={() => void openActivity()}>
+            Activity log…
+          </button>
         </div>
         <p className="settings-hint">
           Deleted items are kept in trash for 30 days. Backups snapshot each item before every save, kept for 14 days.
@@ -422,6 +434,46 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
                 </button>
               )}
               <button className="btn-primary" onClick={() => setRunlogOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activityOpen && (
+        <div className="modal-overlay" onClick={() => setActivityOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">Activity log</span>
+              <button className="icon-button" onClick={() => setActivityOpen(false)}>×</button>
+            </div>
+            <p className="settings-hint">
+              Commands typed into terminals via snippets and runbooks. Shows the command
+              template — secret values are never recorded.
+            </p>
+            {activity.length === 0 ? (
+              <p className="settings-hint">Nothing logged yet.</p>
+            ) : (
+              <ul style={{ margin: '8px 0', paddingLeft: 0, listStyle: 'none', maxHeight: 320, overflowY: 'auto' }}>
+                {activity.map((e, i) => (
+                  <li key={`${e.at}-${i}`} style={{ marginBottom: 8, fontSize: 13 }}>
+                    <strong>{e.name}</strong>
+                    <span className="palette-kind" style={{ marginLeft: 6 }}>{e.kind}</span>
+                    <span style={{ opacity: 0.6, fontSize: 11, marginLeft: 6 }}>{formatDate(e.at)}</span>
+                    <div className="item-meta code">{e.command}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="form-actions">
+              {activity.length > 0 && (
+                <button
+                  className="btn-ghost"
+                  onClick={() => { void window.api.activity.clear().then(() => setActivity([])) }}
+                >
+                  Clear log
+                </button>
+              )}
+              <button className="btn-primary" onClick={() => setActivityOpen(false)}>Close</button>
             </div>
           </div>
         </div>

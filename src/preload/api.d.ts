@@ -1,4 +1,5 @@
 import type {
+  ActivityEntry,
   AppSettings,
   ItemValues,
   LibraryKind,
@@ -96,6 +97,17 @@ export interface RendererApi {
   runlog: {
     append(entry: RunLogEntry): Promise<void>
     list(): Promise<RunLogEntry[]>
+    clear(): Promise<void>
+  }
+  secrets: {
+    /** Decrypted secret values for an item (keychain-backed). */
+    get(itemId: string): Promise<Record<string, string>>
+    /** Encrypt + store secret values; empty value removes one. */
+    set(itemId: string, values: Record<string, string>): Promise<void>
+  }
+  activity: {
+    record(entry: ActivityEntry): Promise<void>
+    list(): Promise<ActivityEntry[]>
     clear(): Promise<void>
   }
   values: {

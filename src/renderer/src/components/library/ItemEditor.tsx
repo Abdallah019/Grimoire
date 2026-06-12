@@ -5,12 +5,12 @@ import { CONNECTION_COLORS, extractPlaceholderKeys } from '../../../../shared/ty
 import '../../library.css'
 
 /** Per-key annotation state while editing (options held as a raw CSV string). */
-type PhMeta = Record<string, { label?: string; default?: string; optionsRaw?: string }>
+type PhMeta = Record<string, { label?: string; default?: string; optionsRaw?: string; secret?: boolean }>
 
 function seedMeta(placeholders: Placeholder[] | undefined): PhMeta {
   const out: PhMeta = {}
   for (const p of placeholders ?? []) {
-    out[p.key] = { label: p.label, default: p.default, optionsRaw: p.options?.join(', ') }
+    out[p.key] = { label: p.label, default: p.default, optionsRaw: p.options?.join(', '), secret: p.secret }
   }
   return out
 }
@@ -23,7 +23,8 @@ function buildPlaceholders(keys: string[], meta: PhMeta): Placeholder[] {
       key,
       label: m.label?.trim() || undefined,
       default: m.default?.trim() || undefined,
-      options: options.length ? options : undefined
+      options: options.length ? options : undefined,
+      secret: m.secret || undefined
     }
   })
 }
@@ -67,6 +68,14 @@ function PlaceholderMetaEditor({
               value={m.optionsRaw ?? ''}
               onChange={(e) => patch(k, { optionsRaw: e.target.value })}
             />
+            <label className="ph-secret" title="Mask input and store in the OS keychain">
+              <input
+                type="checkbox"
+                checked={!!m.secret}
+                onChange={(e) => patch(k, { secret: e.target.checked })}
+              />
+              secret
+            </label>
           </div>
         )
       })}
@@ -110,6 +119,8 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
   const [description, setDescription] = useState(initial?.description ?? '')
   const [command, setCommand] = useState(initial?.command ?? '')
   const [meta, setMeta] = useState<PhMeta>(() => seedMeta(initial?.placeholders))
+  const [dangerous, setDangerous] = useState(!!initial?.dangerous)
+  const [locked, setLocked] = useState(!!initial?.locked)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -129,7 +140,9 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
           folder: folder.trim() || undefined,
           description: description.trim() || undefined,
           command,
-          placeholders: buildPlaceholders(detectedKeys, meta)
+          placeholders: buildPlaceholders(detectedKeys, meta),
+          dangerous: dangerous || undefined,
+          locked: locked || undefined
         }),
       setSaving,
       setError
@@ -164,6 +177,14 @@ export function SnippetEditor({ initial, folderSuggestions, onSave, onCancel }: 
         placeholder="npx some-tool --name {{name}} --id {{id}}"
       />
       <PlaceholderMetaEditor keys={detectedKeys} meta={meta} setMeta={setMeta} />
+      <label className="checkbox-row">
+        <input type="checkbox" checked={dangerous} onChange={(e) => setDangerous(e.target.checked)} />
+        <span>Dangerous — confirm before typing</span>
+      </label>
+      <label className="checkbox-row">
+        <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+        <span>Locked — protect from accidental deletion</span>
+      </label>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
@@ -204,6 +225,7 @@ export function RunbookEditor({ initial, folderSuggestions, connectionOptions, o
       : [emptyStep()]
   )
   const [meta, setMeta] = useState<PhMeta>(() => seedMeta(initial?.placeholders))
+  const [locked, setLocked] = useState(!!initial?.locked)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -244,7 +266,8 @@ export function RunbookEditor({ initial, folderSuggestions, connectionOptions, o
           description: description.trim() || undefined,
           connectionId: connectionId || undefined,
           placeholders: buildPlaceholders(detectedKeys, meta),
-          steps
+          steps,
+          locked: locked || undefined
         }),
       setSaving,
       setError
@@ -318,9 +341,23 @@ export function RunbookEditor({ initial, folderSuggestions, connectionOptions, o
             rows={2}
             onChange={(e) => updateStep(step.id, { note: e.target.value || undefined })}
           />
+          {step.command && (
+            <label className="checkbox-row" style={{ margin: '2px 0' }}>
+              <input
+                type="checkbox"
+                checked={!!step.dangerous}
+                onChange={(e) => updateStep(step.id, { dangerous: e.target.checked || undefined })}
+              />
+              <span>Dangerous — confirm before typing this step</span>
+            </label>
+          )}
         </div>
       ))}
       <PlaceholderMetaEditor keys={detectedKeys} meta={meta} setMeta={setMeta} />
+      <label className="checkbox-row">
+        <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+        <span>Locked — protect from accidental deletion</span>
+      </label>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
@@ -345,6 +382,7 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
   const [host, setHost] = useState(initial?.host ?? '')
   const [color, setColor] = useState(initial?.color ?? '')
   const [sshOptions, setSshOptions] = useState(initial?.sshOptions ?? '')
+  const [locked, setLocked] = useState(!!initial?.locked)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -367,7 +405,8 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
           folder: folder.trim() || undefined,
           host: host.trim(),
           color: color || undefined,
-          sshOptions: sshOptions.trim() || undefined
+          sshOptions: sshOptions.trim() || undefined,
+          locked: locked || undefined
         }),
       setSaving,
       setError
@@ -420,6 +459,10 @@ export function ConnectionEditor({ initial, folderSuggestions, onSave, onCancel 
           </button>
         ))}
       </div>
+      <label className="checkbox-row" style={{ marginTop: 8 }}>
+        <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} />
+        <span>Locked — protect from accidental deletion</span>
+      </label>
       {error && <p className="form-error">{error}</p>}
       <div className="form-actions">
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>

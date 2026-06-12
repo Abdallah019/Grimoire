@@ -15,6 +15,9 @@ interface PlaceholderFormProps {
   placeholders?: Placeholder[]
   /** Submit label override (default "Type command"). */
   submitLabel?: string
+  /** Snippet name + dangerous flag, for activity logging and confirmation. */
+  itemName?: string
+  dangerous?: boolean
   /**
    * When provided, the filled string is handed back instead of being typed
    * into the terminal — used for connection hosts with placeholders.
@@ -28,6 +31,7 @@ interface FieldState {
   value: string
   history: string[]
   options?: string[]
+  secret?: boolean
 }
 
 export default function PlaceholderForm({
@@ -37,6 +41,8 @@ export default function PlaceholderForm({
   onClose,
   placeholders,
   submitLabel,
+  itemName,
+  dangerous,
   onComplete
 }: PlaceholderFormProps): ReactElement {
   const metaFor = (key: string): Placeholder | undefined => placeholders?.find((p) => p.key === key)
@@ -48,7 +54,8 @@ export default function PlaceholderForm({
         label: m?.label || k,
         value: m?.default ?? '',
         history: [],
-        options: m?.options
+        options: m?.options,
+        secret: m?.secret
       }
     })
   )
@@ -57,13 +64,27 @@ export default function PlaceholderForm({
   const firstInputRef = useRef<HTMLInputElement>(null)
   const typedRef = useRef(false)
 
+  // Persist entered values: secret ones go to the OS keychain, the rest to the
+  // plain values store (so secrets never land in plain files — gap 36).
+  const persistValues = async (): Promise<void> => {
+    const normal: Record<string, string> = {}
+    const secret: Record<string, string> = {}
+    for (const f of fields) (f.secret ? secret : normal)[f.key] = f.value
+    await window.api.values.recordUse(itemId, normal)
+    if (Object.keys(secret).length > 0) await window.api.secrets.set(itemId, secret)
+  }
+
+  const allValues = (): Record<string, string> => {
+    const values: Record<string, string> = {}
+    for (const f of fields) values[f.key] = f.value
+    return values
+  }
+
   // Copy the filled command to the clipboard instead of typing it (gap 19) —
   // useful when there's no open terminal.
   const copyFilled = async (): Promise<void> => {
-    const values: Record<string, string> = {}
-    for (const f of fields) values[f.key] = f.value
-    await window.api.clipboard.write(fillCommand(command, values))
-    await window.api.values.recordUse(itemId, values)
+    await window.api.clipboard.write(fillCommand(command, allValues()))
+    await persistValues()
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -95,6 +116,17 @@ export default function PlaceholderForm({
         }
       }, 0)
     })
+    // Secret fields pre-fill from the keychain, not the plain values store.
+    if (fields.some((f) => f.secret)) {
+      void window.api.secrets.get(itemId).then((sec) => {
+        if (cancelled) return
+        setFields((prev) =>
+          prev.map((f) =>
+            f.secret && !typedRef.current && sec[f.key] ? { ...f, value: sec[f.key] } : f
+          )
+        )
+      })
+    }
     return () => {
       cancelled = true
     }
@@ -107,16 +139,16 @@ export default function PlaceholderForm({
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    const values: Record<string, string> = {}
-    for (const f of fields) values[f.key] = f.value
-    const filled = fillCommand(command, values)
+    const filled = fillCommand(command, allValues())
     // Connection-host mode: hand the filled value back, don't type it.
     if (onComplete) {
-      await window.api.values.recordUse(itemId, values)
-      onComplete(filled, values)
+      await persistValues()
+      onComplete(filled, allValues())
       onClose()
       return
     }
+    // Dangerous commands require an explicit confirmation before typing (gap 38).
+    if (dangerous && !window.confirm(`Type this command?\n\n${filled}`)) return
     // ADR 0002: typed verbatim, NO trailing newline — the user presses Enter.
     const result = actions.typeIntoActiveTerminal(filled)
     if (result === 'none') {
@@ -127,8 +159,15 @@ export default function PlaceholderForm({
     // user may still cancel) never counts as a use.
     if (result === 'typed') {
       await Promise.all([
-        window.api.values.recordUse(itemId, values),
-        window.api.usage.record(itemId)
+        persistValues(),
+        window.api.usage.record(itemId),
+        // Activity log records the TEMPLATE, never the filled secrets (gap 37).
+        window.api.activity.record({
+          at: Date.now(),
+          kind: 'snippet',
+          name: itemName ?? 'snippet',
+          command
+        })
       ])
     }
     onClose()
@@ -138,15 +177,18 @@ export default function PlaceholderForm({
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span className="modal-title">Fill command</span>
+          <span className="modal-title">{dangerous ? '⚠ Fill command' : 'Fill command'}</span>
           <button className="icon-button" onClick={onClose}>×</button>
         </div>
         <pre className="command-preview">{command}</pre>
+        {dangerous && (
+          <p className="danger-banner">Marked dangerous — you'll confirm before it's typed.</p>
+        )}
         <form onSubmit={submit} className="placeholder-form">
           {fields.map((f, i) => (
             <div key={f.key} className="field-row">
               <label htmlFor={`ph-${f.key}`} className="field-label">
-                {f.label}
+                {f.label}{f.secret ? ' 🔒' : ''}
               </label>
               {f.options && f.options.length > 0 ? (
                 <select
@@ -161,6 +203,16 @@ export default function PlaceholderForm({
                     <option key={o} value={o}>{o}</option>
                   ))}
                 </select>
+              ) : f.secret ? (
+                <input
+                  id={`ph-${f.key}`}
+                  ref={i === 0 ? firstInputRef : undefined}
+                  type="password"
+                  value={f.value}
+                  onChange={(e) => setFieldValue(f.key, e.target.value)}
+                  className="field-input"
+                  autoComplete="off"
+                />
               ) : (
                 <>
                   <input
@@ -205,15 +257,25 @@ export default function PlaceholderForm({
 
 /** Run a snippet directly: skips the form when there are no placeholders. */
 export function runSnippet(
-  snippet: { id: string; command: string },
+  snippet: { id: string; name?: string; command: string; dangerous?: boolean },
   actions: TerminalActions
 ): 'typed' | 'needs-form' {
   const keys = extractPlaceholderKeys(snippet.command)
   if (keys.length === 0) {
+    // Dangerous commands confirm before typing (gap 38).
+    if (snippet.dangerous && !window.confirm(`Type this command?\n\n${snippet.command}`)) {
+      return 'typed'
+    }
     // Usage counts only when text was actually delivered — not when the paste
     // guard opened (cancellable) and not when no terminal existed.
     if (actions.typeIntoActiveTerminal(snippet.command) === 'typed') {
       void window.api.usage.record(snippet.id)
+      void window.api.activity.record({
+        at: Date.now(),
+        kind: 'snippet',
+        name: snippet.name ?? 'snippet',
+        command: snippet.command
+      })
     }
     return 'typed'
   }

@@ -96,8 +96,18 @@ export default function RunbookPanel({
     const step = runbook.steps[idx]
     if (!step?.command || !filled) return
     const cmd = fillCommand(step.command, filled)
+    // Dangerous steps confirm before typing (gap 38).
+    if (step.dangerous && !window.confirm(`Type this command?\n\n${cmd}`)) return
     // ADR 0002: type verbatim, NO newline — user presses Enter.
-    actions.typeIntoActiveTerminal(cmd)
+    if (actions.typeIntoActiveTerminal(cmd) === 'typed') {
+      // Activity log records the TEMPLATE, never filled secrets (gap 37).
+      void window.api.activity.record({
+        at: Date.now(),
+        kind: 'runbook-step',
+        name: `${runbook.name} › ${step.title}`,
+        command: step.command
+      })
+    }
   }
 
   // Mark a step done/skipped and advance to the next pending one (gap 12).

@@ -4,8 +4,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
-import type { Connection, LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
+import type { Connection, ItemValues, LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
 import { atomicWrite } from './jsonStore'
+import * as values from './values'
 
 const KINDS: readonly string[] = ['snippets', 'runbooks', 'connections']
 // Ids become file names; restricting the alphabet prevents path traversal.
@@ -639,6 +640,8 @@ interface LibraryBundle {
   snippets?: unknown[]
   runbooks?: unknown[]
   connections?: unknown[]
+  /** Last-used placeholder values, so they travel between machines (gap 33). */
+  values?: Record<string, ItemValues>
 }
 
 function isBundle(parsed: unknown): parsed is LibraryBundle {
@@ -654,7 +657,9 @@ export async function exportAll(win: BrowserWindow | null): Promise<'saved' | 'c
     appVersion: _appVersion,
     snippets: await list('snippets'),
     runbooks: await list('runbooks'),
-    connections: await list('connections')
+    connections: await list('connections'),
+    // Non-secret last-used values travel too (secrets live in the keychain).
+    values: await values.getAll()
   }
   const options = {
     defaultPath: 'grimoire-library.json',
@@ -803,6 +808,8 @@ export async function importItems(win: BrowserWindow | null): Promise<number> {
             if (await importOne(k, raw, existingByKind[k])) imported++
           }
         }
+        // Carry over last-used placeholder values when present (gap 33).
+        if (parsed.values) await values.importAll(parsed.values)
       } else {
         const kind = inferKind(parsed)
         if (kind && (await importOne(kind, parsed, existingByKind[kind]))) imported++

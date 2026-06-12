@@ -14,6 +14,21 @@ export async function getValues(itemId: string): Promise<ItemValues> {
   return data[itemId] ?? {}
 }
 
+/** Whole map, for including last-used values in an export bundle (gap 33). */
+export async function getAll(): Promise<ValuesFile> {
+  return store.load()
+}
+
+/** Merge an imported values map in (incoming wins per item); used on bundle import. */
+export async function importAll(incoming: ValuesFile): Promise<void> {
+  if (typeof incoming !== 'object' || incoming === null) return
+  const data = await store.load()
+  for (const [itemId, mem] of Object.entries(incoming)) {
+    if (isSafeKey(itemId) && mem && typeof mem === 'object') data[itemId] = mem
+  }
+  await store.persist(data)
+}
+
 export async function recordUse(itemId: string, used: Record<string, string>): Promise<void> {
   if (!isSafeKey(itemId) || typeof used !== 'object' || used === null) return
   const data = await store.load()

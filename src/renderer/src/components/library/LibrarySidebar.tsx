@@ -235,7 +235,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
             renderItem={(s) => (
               <div key={s.id} className="library-item" onClick={() => pickSnippet(s)}>
-                <div className="item-name">{s.name}</div>
+                <div className="item-name">{s.locked && '🔒 '}{s.dangerous && '⚠ '}{s.name}</div>
                 <div className="item-meta code">{s.command}</div>
                 <div className="item-actions">
                   <button
@@ -248,11 +248,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'snippet', item: s }) }}
                   >✏︎</button>
+                  {!s.locked && (
                   <button
                     className="icon-button item-btn danger"
                     title="Delete"
                     onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'snippet', id: s.id }) }}
                   >🗑</button>
+                  )}
                 </div>
               </div>
             )}
@@ -279,7 +281,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
             renderItem={(r) => (
               <div key={r.id} className="library-item" onClick={() => pickRunbook(r)}>
-                <div className="item-name">{r.name}</div>
+                <div className="item-name">{r.locked && '🔒 '}{r.name}</div>
                 <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
                 <div className="item-actions">
                   <button
@@ -292,11 +294,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'runbook', item: r }) }}
                   >✏︎</button>
+                  {!r.locked && (
                   <button
                     className="icon-button item-btn danger"
                     title="Delete"
                     onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'runbook', id: r.id }) }}
                   >🗑</button>
+                  )}
                 </div>
               </div>
             )}
@@ -330,7 +334,10 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
             renderItem={(c) => (
               <div key={c.id} className="library-item" onClick={() => pickConnection(c)}>
-                <div className="item-name">{c.name}</div>
+                <div className="item-name">
+                  {c.color && <span className="tab-color-dot" style={{ background: c.color, marginRight: 6 }} />}
+                  {c.locked && '🔒 '}{c.name}
+                </div>
                 <div className="item-meta code">{c.host}</div>
                 <div className="item-actions">
                   <button
@@ -348,11 +355,13 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'connection', item: c }) }}
                   >✏︎</button>
+                  {!c.locked && (
                   <button
                     className="icon-button item-btn danger"
                     title="Delete"
                     onClick={(e) => { e.stopPropagation(); setConfirming({ kind: 'connection', id: c.id }) }}
                   >🗑</button>
+                  )}
                 </div>
               </div>
             )}
@@ -380,6 +389,8 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           itemId={snippetForm.id}
           actions={actions}
           placeholders={snippetForm.placeholders}
+          itemName={snippetForm.name}
+          dangerous={snippetForm.dangerous}
           onClose={() => setSnippetForm(null)}
         />
       )}

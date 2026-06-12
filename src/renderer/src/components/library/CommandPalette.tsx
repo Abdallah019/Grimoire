@@ -191,6 +191,8 @@ export default function CommandPalette({
         itemId={snippetForm.id}
         actions={actions}
         placeholders={snippetForm.placeholders}
+        itemName={snippetForm.name}
+        dangerous={snippetForm.dangerous}
         onClose={() => { setSnippetForm(null); onClose() }}
       />
     )
