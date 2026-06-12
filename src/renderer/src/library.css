@@ -403,12 +403,12 @@
 
 /* Containment must be visible: indent folder contents behind a guide line. */
 .folder-items {
-  margin-left: 19px;
+  margin-left: 30px;
   border-left: 1px solid var(--border);
   margin-bottom: 4px;
 }
 
-.folder-items .library-item { padding-left: 10px; }
+.folder-items .library-item { padding-left: 12px; }
 
 /* ---- Editors ---- */
 
