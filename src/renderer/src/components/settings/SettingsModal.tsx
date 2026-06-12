@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { THEMES } from '../../lib/themes'
 import { useSettings } from '../../hooks/useSettings'
@@ -7,6 +7,20 @@ import '../../library.css'
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
   const { settings, update } = useSettings()
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
+  const [libraryPath, setLibraryPath] = useState('')
+  const [exportStatus, setExportStatus] = useState<'idle' | 'saved'>('idle')
+
+  useEffect(() => {
+    void window.api.library.getLocation().then(setLibraryPath)
+  }, [])
+
+  const exportAll = async (): Promise<void> => {
+    const result = await window.api.library.exportAll()
+    if (result === 'saved') {
+      setExportStatus('saved')
+      setTimeout(() => setExportStatus('idle'), 2500)
+    }
+  }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -70,6 +84,29 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         <p className="settings-hint">
           Changes apply immediately and are saved on this machine.
         </p>
+
+        <div className="settings-divider" />
+
+        <label className="field-label">Library</label>
+        <div className="location-row">
+          <span className="location-path" title={libraryPath}>{libraryPath}</span>
+          <button
+            className="btn-ghost btn-sm"
+            onClick={() => void window.api.library.revealLocation()}
+          >
+            {window.api.platform === 'darwin' ? 'Show in Finder' : 'Show folder'}
+          </button>
+        </div>
+        <p className="settings-hint">
+          Every snippet, runbook, and connection is one JSON file in this folder —
+          share an item by copying its file.
+        </p>
+        <div className="settings-row" style={{ marginTop: 8 }}>
+          <button className="btn-ghost" onClick={() => void exportAll()}>
+            ⤒ Export all to one file…
+          </button>
+          {exportStatus === 'saved' && <span className="export-saved">Saved ✓</span>}
+        </div>
 
         <div className="form-actions">
           <button className="btn-primary" onClick={onClose}>Done</button>

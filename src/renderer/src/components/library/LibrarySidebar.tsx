@@ -87,10 +87,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     actions.openConnectionTab(connection)
   }
 
-  const exportItem = (kind: 'snippets' | 'runbooks' | 'connections', id: string): void => {
-    void window.api.library.exportItem(kind, id)
-  }
-
   const importItems = async (kind: 'snippets' | 'runbooks' | 'connections'): Promise<void> => {
     const imported = await window.api.library.importItems(kind)
     if (imported > 0) await lib.reload()
@@ -124,6 +120,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
 
   return (
     <div className="library-sidebar">
+      <div className="library-scroll">
       {lib.error && (
         <div className="library-error">
           <span>Library failed to load</span>
@@ -140,18 +137,11 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
         extraActions={
-          <>
-            <button
-              className="icon-button"
-              title="New snippet from shell history"
-              onClick={() => setHistoryOpen(true)}
-            >🕘</button>
-            <button
-              className="icon-button"
-              title="Import snippets from JSON files"
-              onClick={() => void importItems('snippets')}
-            >⤓</button>
-          </>
+          <button
+            className="icon-button"
+            title="Import snippets from JSON files"
+            onClick={() => void importItems('snippets')}
+          >⤓</button>
         }
       >
         {lib.snippets.length === 0 ? (
@@ -167,11 +157,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-name">{s.name}</div>
                 <div className="item-meta code">{s.command}</div>
                 <div className="item-actions">
-                  <button
-                    className="icon-button item-btn"
-                    title="Export to file"
-                    onClick={(e) => { e.stopPropagation(); exportItem('snippets', s.id) }}
-                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -219,11 +204,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-actions">
                   <button
                     className="icon-button item-btn"
-                    title="Export to file"
-                    onClick={(e) => { e.stopPropagation(); exportItem('runbooks', r.id) }}
-                  >⤒</button>
-                  <button
-                    className="icon-button item-btn"
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'runbook', item: r }) }}
                   >✏︎</button>
@@ -269,11 +249,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-actions">
                   <button
                     className="icon-button item-btn"
-                    title="Export to file"
-                    onClick={(e) => { e.stopPropagation(); exportItem('connections', c.id) }}
-                  >⤒</button>
-                  <button
-                    className="icon-button item-btn"
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'connection', item: c }) }}
                   >✏︎</button>
@@ -288,6 +263,15 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           />
         )}
       </Section>
+
+      </div>
+
+      <div className="sidebar-footer">
+        <button className="history-button" onClick={() => setHistoryOpen(true)}>
+          <span className="history-button-icon">🕘</span>
+          New snippet from history
+        </button>
+      </div>
 
       {/* ---- Placeholder form (snippet with placeholders) ---- */}
       {snippetForm && (

@@ -40,7 +40,10 @@ const api: RendererApi = {
     save: (kind, item) => ipcRenderer.invoke(IPC.LibrarySave, kind, item),
     remove: (kind, id) => ipcRenderer.invoke(IPC.LibraryDelete, kind, id),
     exportItem: (kind, id) => ipcRenderer.invoke(IPC.LibraryExport, kind, id),
-    importItems: (kind) => ipcRenderer.invoke(IPC.LibraryImport, kind)
+    exportAll: () => ipcRenderer.invoke(IPC.LibraryExportAll),
+    importItems: (kind) => ipcRenderer.invoke(IPC.LibraryImport, kind),
+    getLocation: () => ipcRenderer.invoke(IPC.LibraryLocation),
+    revealLocation: () => ipcRenderer.invoke(IPC.LibraryRevealLocation)
   },
   values: {
     get: (itemId) => ipcRenderer.invoke(IPC.ValuesGet, itemId),

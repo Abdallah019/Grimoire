@@ -127,9 +127,14 @@ function registerIpc(): void {
   handle(IPC.LibraryExport, (event, kind, id) =>
     library.exportItem(kind as LibraryKind, id as string, BrowserWindow.fromWebContents(event.sender))
   )
+  handle(IPC.LibraryExportAll, (event) =>
+    library.exportAll(BrowserWindow.fromWebContents(event.sender))
+  )
   handle(IPC.LibraryImport, (event, kind) =>
     library.importItems(kind as LibraryKind, BrowserWindow.fromWebContents(event.sender))
   )
+  handle(IPC.LibraryLocation, () => library.location())
+  handle(IPC.LibraryRevealLocation, () => library.revealLocation())
 
   handle(IPC.ValuesGet, (_event, itemId) => values.getValues(itemId as string))
   handle(IPC.ValuesRecordUse, (_event, itemId, used) =>

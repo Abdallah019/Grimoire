@@ -24,7 +24,10 @@ export interface RendererApi {
     save<K extends LibraryKind>(kind: K, item: LibraryItemMap[K]): Promise<LibraryItemMap[K]>
     remove(kind: LibraryKind, id: string): Promise<void>
     exportItem(kind: LibraryKind, id: string): Promise<'saved' | 'canceled'>
+    exportAll(): Promise<'saved' | 'canceled'>
     importItems(kind: LibraryKind): Promise<number>
+    getLocation(): Promise<string>
+    revealLocation(): Promise<void>
   }
   values: {
     get(itemId: string): Promise<ItemValues>

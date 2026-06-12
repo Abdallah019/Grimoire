@@ -173,7 +173,7 @@ export default function App(): ReactElement {
           +
         </button>
         <button
-          className="icon-button"
+          className="icon-button settings-button"
           title="Settings"
           onClick={() => setSettingsOpen(true)}
         >

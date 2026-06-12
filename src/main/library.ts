@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, dialog } from 'electron'
+import { app, dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
 import { atomicWrite } from './jsonStore'
@@ -9,8 +9,8 @@ import { atomicWrite } from './jsonStore'
 const KINDS: readonly string[] = ['snippets', 'runbooks', 'connections']
 // Ids become file names; restricting the alphabet prevents path traversal.
 const ID_PATTERN = /^[A-Za-z0-9-]+$/
-// Library items are small JSON files; anything bigger is not one of ours.
-const MAX_ITEM_BYTES = 1_000_000
+// Library items are small JSON files; bundles hold a whole library.
+const MAX_BUNDLE_BYTES = 20_000_000
 
 function dirFor(kind: LibraryKind): string {
   if (!KINDS.includes(kind)) throw new Error(`Unknown library kind: ${String(kind)}`)
@@ -141,6 +141,60 @@ export async function exportItem(
   return 'saved'
 }
 
+/** Absolute path of the library folder (shown in Settings). */
+export function location(): string {
+  return join(app.getPath('userData'), 'library')
+}
+
+export async function revealLocation(): Promise<void> {
+  const dir = location()
+  await mkdir(dir, { recursive: true })
+  await shell.openPath(dir)
+}
+
+interface LibraryBundle {
+  snippets?: unknown[]
+  runbooks?: unknown[]
+  connections?: unknown[]
+}
+
+function isBundle(parsed: unknown): parsed is LibraryBundle {
+  if (typeof parsed !== 'object' || parsed === null) return false
+  const b = parsed as LibraryBundle
+  return Array.isArray(b.snippets) || Array.isArray(b.runbooks) || Array.isArray(b.connections)
+}
+
+/** Export the entire library as one human-readable bundle file. */
+export async function exportAll(win: BrowserWindow | null): Promise<'saved' | 'canceled'> {
+  const bundle = {
+    snippets: await list('snippets'),
+    runbooks: await list('runbooks'),
+    connections: await list('connections')
+  }
+  const options = {
+    defaultPath: 'grimoire-library.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  }
+  const result = win
+    ? await dialog.showSaveDialog(win, options)
+    : await dialog.showSaveDialog(options)
+  if (result.canceled || !result.filePath) return 'canceled'
+  await atomicWrite(result.filePath, JSON.stringify(bundle, null, 2) + '\n')
+  return 'saved'
+}
+
+async function importOne(kind: LibraryKind, raw: unknown, existing: Set<string>): Promise<boolean> {
+  if (!isValidShape(kind, raw)) return false
+  const item = raw as LibraryItemMap[LibraryKind]
+  // Imported ids must be fresh: avoid overwriting and reject odd file names.
+  if (!item.id || !ID_PATTERN.test(item.id) || existing.has(item.id)) {
+    item.id = randomUUID()
+  }
+  await save(kind, item)
+  existing.add(item.id)
+  return true
+}
+
 export async function importItems(kind: LibraryKind, win: BrowserWindow | null): Promise<number> {
   dirFor(kind) // validates kind
   const options = {
@@ -152,20 +206,27 @@ export async function importItems(kind: LibraryKind, win: BrowserWindow | null):
     : await dialog.showOpenDialog(options)
   if (result.canceled) return 0
 
-  const existing = new Set((await list(kind)).map((i) => i.id))
+  const existingByKind = {
+    snippets: new Set((await list('snippets')).map((i) => i.id)),
+    runbooks: new Set((await list('runbooks')).map((i) => i.id)),
+    connections: new Set((await list('connections')).map((i) => i.id))
+  }
   let imported = 0
   for (const path of result.filePaths) {
     try {
-      if ((await stat(path)).size > MAX_ITEM_BYTES) continue
-      const item = JSON.parse(await readFile(path, 'utf8')) as LibraryItemMap[LibraryKind]
-      if (!isValidShape(kind, item)) continue
-      // Imported ids must be fresh: avoid overwriting and reject odd file names.
-      if (!item.id || !ID_PATTERN.test(item.id) || existing.has(item.id)) {
-        item.id = randomUUID()
+      if ((await stat(path)).size > MAX_BUNDLE_BYTES) continue
+      const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+      if (isBundle(parsed)) {
+        // An "Export all" bundle restores every kind, whichever section's
+        // import button was clicked.
+        for (const k of ['snippets', 'runbooks', 'connections'] as const) {
+          for (const raw of parsed[k] ?? []) {
+            if (await importOne(k, raw, existingByKind[k])) imported++
+          }
+        }
+      } else if (await importOne(kind, parsed, existingByKind[kind])) {
+        imported++
       }
-      await save(kind, item)
-      existing.add(item.id)
-      imported++
     } catch {
       // unreadable or unparseable file — skip
     }

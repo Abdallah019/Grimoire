@@ -172,7 +172,8 @@ body {
   width: 260px;
   flex: none;
   min-height: 0;
-  overflow-y: auto;
+  /* scrolling happens inside .library-scroll so the footer stays pinned */
+  overflow: hidden;
   background: var(--bg-panel);
   border-right: 1px solid var(--border);
 }

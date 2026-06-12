@@ -28,8 +28,14 @@ export const IPC = {
 
   // invoke: (kind: LibraryKind, id: string) => 'saved' | 'canceled'  (save-file dialog)
   LibraryExport: 'library:export',
-  // invoke: (kind: LibraryKind) => number  (open-file dialog, returns imported count)
+  // invoke: () => 'saved' | 'canceled'  (everything as one bundle file)
+  LibraryExportAll: 'library:exportAll',
+  // invoke: (kind: LibraryKind) => number  (open-file dialog; accepts items or bundles)
   LibraryImport: 'library:import',
+  // invoke: () => string  (absolute path of the library folder)
+  LibraryLocation: 'library:location',
+  // invoke: () => void  (open the library folder in Finder/Explorer)
+  LibraryRevealLocation: 'library:revealLocation',
 
   // invoke: (itemId: string) => ItemValues
   ValuesGet: 'values:get',
