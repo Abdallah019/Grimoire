@@ -251,11 +251,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-actions">
                   <button
                     className="icon-button item-btn"
-                    title="Export"
-                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('snippets', s.id) }}
-                  >⤒</button>
-                  <button
-                    className="icon-button item-btn"
                     title="Edit"
                     onClick={(e) => { e.stopPropagation(); setEditing({ kind: 'snippet', item: s }) }}
                   >✏︎</button>
@@ -295,11 +290,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                 <div className="item-name" dir="auto">{r.locked && '🔒 '}{r.name}</div>
                 <div className="item-meta">{r.steps.length} step{r.steps.length !== 1 ? 's' : ''}</div>
                 <div className="item-actions">
-                  <button
-                    className="icon-button item-btn"
-                    title="Export"
-                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('runbooks', r.id) }}
-                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -356,11 +346,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
                     title="Send a file to this host (builds an scp command)"
                     onClick={(e) => { e.stopPropagation(); void sendFile(c) }}
                   >📤</button>
-                  <button
-                    className="icon-button item-btn"
-                    title="Export"
-                    onClick={(e) => { e.stopPropagation(); void window.api.library.exportItem('connections', c.id) }}
-                  >⤒</button>
                   <button
                     className="icon-button item-btn"
                     title="Edit"
@@ -581,22 +566,23 @@ function GroupedItems<T extends HasFolder>({
         const isCollapsed = isFolderCollapsed(sectionKind, folderName)
         return (
           <div key={folderName} className="folder-group">
-            <button
-              className="folder-row"
-              onClick={() => onToggleFolder(sectionKind, folderName)}
-            >
-              <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
-              <span className="folder-icon">{isCollapsed ? '📁' : '📂'}</span>
-              <span className="folder-name">{folderName}</span>
-              <span className="section-count">{folderItems.length}</span>
-            </button>
-            {/* Export folder button (gap 43) */}
-            <button
-              className="icon-button item-btn"
-              title={`Export folder "${folderName}"`}
-              style={{ marginLeft: 'auto', marginRight: 4 }}
-              onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
-            >⤒</button>
+            {/* Folder row + export sit on one line; export is next to the count (gap 43). */}
+            <div className="folder-header">
+              <button
+                className="folder-row"
+                onClick={() => onToggleFolder(sectionKind, folderName)}
+              >
+                <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
+                <span className="folder-icon">{isCollapsed ? '📁' : '📂'}</span>
+                <span className="folder-name">{folderName}</span>
+                <span className="section-count">{folderItems.length}</span>
+              </button>
+              <button
+                className="icon-button item-btn folder-export-btn"
+                title={`Export folder "${folderName}"`}
+                onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
+              >⤒</button>
+            </div>
             {!isCollapsed && (
               <div className="folder-items">
                 {folderItems.map((item) => renderItem(item))}

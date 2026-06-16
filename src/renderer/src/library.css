@@ -343,6 +343,7 @@
 
 .item-meta.code {
   font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 10px;
 }
 
 .item-actions {
@@ -363,12 +364,22 @@
 
 /* Folders are a different KIND of row than items: a compact pill band with
    its own background, vs the flat two-line item rows. */
+
+/* The header keeps the folder pill and its export button on one line so the
+   export sits right next to the item count. */
+.folder-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 3px 6px;
+}
+
 .folder-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: calc(100% - 12px);
-  margin: 3px 6px;
+  flex: 1;
+  min-width: 0;
   padding: 0 8px;
   height: 24px;
   background: var(--bg);
@@ -383,6 +394,8 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--bg));
 }
+
+.folder-export-btn { flex: none; }
 
 .folder-icon {
   font-size: 11px;
@@ -403,7 +416,7 @@
 
 /* Containment must be visible: indent folder contents behind a guide line. */
 .folder-items {
-  margin-left: 30px;
+  margin-left: 14px;
   border-left: 1px solid var(--border);
   margin-bottom: 4px;
 }
