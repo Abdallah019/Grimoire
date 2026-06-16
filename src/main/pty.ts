@@ -12,6 +12,20 @@ function defaultShell(): string {
 }
 
 /**
+ * Args for the local default shell. Launch it as a LOGIN shell on macOS/Linux,
+ * exactly as Terminal.app, iTerm2, and VS Code do. Without `-l`, the shell skips
+ * /etc/zprofile (and ~/.zprofile / ~/.bash_profile), so macOS's path_helper never
+ * runs and PATH omits /usr/local/bin, /opt/homebrew/bin, nvm/volta, etc. — making
+ * `node`, `npm`, and friends "command not found" even though a normal terminal
+ * (which uses a login shell) finds them. Electron launched from the GUI inherits
+ * a minimal PATH, so the login profiles are what repopulate it.
+ */
+function defaultShellArgs(): string[] {
+  if (process.platform === 'win32') return []
+  return ['-l']
+}
+
+/**
  * Split an ssh-options string into argv, honoring single/double quotes even
  * when adjacent to text (e.g. -oProxyCommand="a b" → one token). Quotes are
  * consumed; whitespace outside quotes separates tokens.
@@ -65,7 +79,7 @@ export class PtyManager {
     const file = opts.sshHost ? 'ssh' : defaultShell()
     const args = opts.sshHost
       ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
-      : []
+      : defaultShellArgs()
     const proc = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: opts.cols,
