@@ -25,6 +25,10 @@
   box-shadow: 0 16px 48px rgb(0 0 0 / 60%);
 }
 
+.new-tab-dialog {
+  width: 420px;
+}
+
 .confirm-modal {
   width: 320px;
   padding: 24px;
@@ -959,4 +963,39 @@
   font-size: 11px;
   color: var(--fg-dim);
   white-space: nowrap;
+}
+
+/* ---- Keyboard shortcuts reference ---- */
+
+.shortcuts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.shortcuts-table td {
+  padding: 5px 0;
+  vertical-align: middle;
+}
+
+.shortcut-keys {
+  width: 38%;
+  white-space: nowrap;
+}
+
+.shortcut-action {
+  color: var(--fg-dim);
+}
+
+.shortcuts-table kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
 }

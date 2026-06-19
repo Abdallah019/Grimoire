@@ -47,7 +47,6 @@ with placeholders.
 - **Scrollback**: configurable length, and "Save scrollback…" (⌘/Ctrl+S in a pane).
 - **Global summon hotkey** (configurable; default ⌘/Ctrl+Shift+\`) to show/hide.
 - **Copy-on-select** and **right-click paste** (both off by default).
-- **Broadcast input** to both panes of a split (toggle on the tab).
 
 ### Session restore
 - Reopens your tabs and connections on launch (toggle in Settings; layout only — it

@@ -19,7 +19,7 @@ function stripPrompt(line: string): string {
 }
 
 interface TerminalPaneProps {
-  session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string }
+  session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string; shell?: string }
   focused: boolean
   /** True when this pane's TAB is the active tab (false for any background tab). */
   tabActive: boolean
@@ -32,10 +32,7 @@ interface TerminalPaneProps {
   onTitle(title: string): void
   /** Output arrived while the tab is in the background — App marks the tab. */
   onActivity(): void
-  /**
-   * Live keystrokes/paste leave the pane through here so App can route them:
-   * to this pane's pty normally, or to every pane when broadcast is on.
-   */
+  /** Live keystrokes/paste leave the pane through here so App routes them to the pty. */
   onInput(data: string): void
   /**
    * Hands App a function that types text into this pane (ADR 0002: no auto
@@ -133,7 +130,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           const cmd = stripPrompt(line)
           if (cmd) addSessionCommand(cmd)
         }
-        // Routed by App so broadcast can fan out to sibling panes (gap 8).
+        // Routed through App so it writes to this pane's pty.
         propsRef.current.onInput(data)
       }),
       term.onResize(({ cols, rows }) => {
@@ -173,6 +170,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         event.preventDefault()
         event.stopPropagation()
         setPendingPaste(text)
+        return
+      }
+      // Single-line paste runs on arrival only when auto-run is opted in.
+      if (settingsRef.current.autoRun) {
+        event.preventDefault()
+        event.stopPropagation()
+        propsRef.current.onInput(text + '\r')
       }
     }
     container.addEventListener('paste', onPaste, true)
@@ -184,7 +188,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       void window.api.clipboard.read().then((text) => {
         if (!text) return
         if (/[\r\n]/.test(text)) setPendingPaste(text)
-        else propsRef.current.onInput(text)
+        else propsRef.current.onInput(settingsRef.current.autoRun ? text + '\r' : text)
       })
     }
     container.addEventListener('contextmenu', onContextMenu)
@@ -197,7 +201,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         rows: term.rows,
         sshHost: propsRef.current.session.sshHost,
         sshOptions: propsRef.current.session.sshOptions,
-        cwd: propsRef.current.session.cwd
+        cwd: propsRef.current.session.cwd,
+        shell: propsRef.current.session.shell
       })
       .then((ptyId) => {
         if (disposed) {
@@ -215,7 +220,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
             setPendingPaste(text)
             return 'guarded'
           }
-          window.api.pty.write(ptyId, text)
+          // Opt-in auto-run (default off): a trailing Enter runs the command
+          // immediately. Off keeps ADR 0002 — the user presses Enter.
+          window.api.pty.write(ptyId, settingsRef.current.autoRun ? text + '\r' : text)
           return 'typed'
         })
         unsubscribers.push(
@@ -388,7 +395,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           onPaste={() => {
             // term.paste respects bracketed-paste mode, so shells that
             // support it still receive the text as one safe block. It flows
-            // through term.onData → App routing (broadcast-aware).
+            // through term.onData → App routing.
             termRef.current?.paste(pendingPaste)
             setPendingPaste(null)
             termRef.current?.focus()

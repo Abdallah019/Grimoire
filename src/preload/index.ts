@@ -36,6 +36,9 @@ const api: RendererApi = {
     onTitle: (listener) => subscribe<[string, string]>(IPC.PtyTitle, listener),
     getCwd: (ptyId) => ipcRenderer.invoke(IPC.PtyCwd, ptyId)
   },
+  shells: {
+    list: () => ipcRenderer.invoke(IPC.ShellsList)
+  },
   terminal: {
     saveScrollback: (text) => ipcRenderer.invoke(IPC.ScrollbackSave, text)
   },
@@ -64,6 +67,9 @@ const api: RendererApi = {
   },
   dialog: {
     pickFile: () => ipcRenderer.invoke(IPC.DialogPickFile)
+  },
+  editor: {
+    open: (dir) => ipcRenderer.invoke(IPC.ShellOpenInEditor, dir)
   },
   runlog: {
     append: (entry) => ipcRenderer.invoke(IPC.RunLogAppend, entry),

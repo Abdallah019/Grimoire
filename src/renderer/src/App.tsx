@@ -5,6 +5,8 @@ import CommandPalette from './components/library/CommandPalette'
 import LibrarySidebar from './components/library/LibrarySidebar'
 import RunbookPanel from './components/library/RunbookPanel'
 import SettingsModal from './components/settings/SettingsModal'
+import ShortcutsModal from './components/settings/ShortcutsModal'
+import NewTabDialog from './components/terminal/NewTabDialog'
 import SplitLayout from './components/terminal/SplitLayout'
 import Tabs from './components/terminal/Tabs'
 import TerminalPane from './components/terminal/TerminalPane'
@@ -43,8 +45,9 @@ function initWorkspace(): ReturnType<typeof initialWorkspace> {
   return initialWorkspace()
 }
 
-/** Tab label: the focused session's live title, falling back to the tab's own. */
+/** Tab label: user rename wins, then the focused session's live title, then the tab's own. */
 function tabTitle(tab: TabState): string {
+  if (tab.customTitle) return tab.customTitle
   const session = tab.sessions.find((s) => s.key === tab.activeSession)
   return session?.title || tab.title
 }
@@ -60,6 +63,10 @@ export default function App(): ReactElement {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [newTabOpen, setNewTabOpen] = useState(false)
+  // Login shells offered by the new-tab dialog; loaded once from main (default first).
+  const [shells, setShells] = useState<string[]>([])
   const [activeRunbook, setActiveRunbook] = useState<Runbook | null>(null)
   // Remount key for the runbook panel: picking a runbook always starts fresh.
   const [runbookNonce, setRunbookNonce] = useState(0)
@@ -85,6 +92,11 @@ export default function App(): ReactElement {
     const timer = setTimeout(() => setNotice(null), 3000)
     return () => clearTimeout(timer)
   }, [notice])
+
+  // The new-tab dialog's shell list never changes during a run; load it once.
+  useEffect(() => {
+    void window.api.shells.list().then(setShells)
+  }, [])
 
   // Theme drives the chrome CSS variables app-wide.
   useEffect(() => {
@@ -162,20 +174,13 @@ export default function App(): ReactElement {
     dispatch({ type: 'close-tab', tabId })
   }, [])
 
-  /**
-   * Route a pane's live input. Normally to that pane's own pty; when the tab
-   * has broadcast-input on and is split, to every pane in the tab (gap 8).
-   */
+  /** Route a pane's live input to that pane's own pty. */
   const routeInput = useCallback((sessionKey: string, data: string) => {
     const ws = workspaceRef.current
     const tab = ws.tabs.find((t) => t.sessions.some((s) => s.key === sessionKey))
     if (!tab) return
-    if (tab.broadcastInput && tab.sessions.length > 1) {
-      for (const s of tab.sessions) if (s.id) window.api.pty.write(s.id, data)
-    } else {
-      const s = tab.sessions.find((x) => x.key === sessionKey)
-      if (s?.id) window.api.pty.write(s.id, data)
-    }
+    const s = tab.sessions.find((x) => x.key === sessionKey)
+    if (s?.id) window.api.pty.write(s.id, data)
   }, [])
 
   /** Resolve the cwd of the currently focused pane (for new-tab / split). */
@@ -192,6 +197,17 @@ export default function App(): ReactElement {
       return undefined
     }
   }, [])
+
+  /** Open the focused local pane's folder in VS Code (gap: open-in-editor). */
+  const openInEditor = useCallback(async (): Promise<void> => {
+    const cwd = await getActiveCwd()
+    if (!cwd) {
+      setNotice('Open in VS Code needs a local shell tab with a folder')
+      return
+    }
+    const result = await window.api.editor.open(cwd)
+    if (result === 'failed') setNotice("Couldn't open VS Code — is it installed?")
+  }, [getActiveCwd])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -236,7 +252,7 @@ export default function App(): ReactElement {
           }
           break
         case 't':
-          void getActiveCwd().then((cwd) => dispatch({ type: 'new-tab', cwd }))
+          setNewTabOpen(true)
           break
         case 'w': {
           const tabId = workspaceRef.current.activeTabId
@@ -248,6 +264,9 @@ export default function App(): ReactElement {
           break
         case 'b':
           setSidebarOpen((open) => !open)
+          break
+        case '/':
+          setShortcutsOpen((open) => !open)
           break
       }
     }
@@ -292,21 +311,37 @@ export default function App(): ReactElement {
             id: t.id,
             title: tabTitle(t),
             hasActivity: t.hasActivity,
-            broadcastInput: t.broadcastInput,
             color: tabColor(t)
           }))}
           activeTabId={activeTabId}
           onSelect={(tabId) => dispatch({ type: 'select-tab', tabId })}
           onClose={closeTab}
-          onToggleBroadcast={(tabId) => dispatch({ type: 'toggle-broadcast', tabId })}
+          onReorder={(fromId, toId) => dispatch({ type: 'move-tab', fromId, toId })}
+          onRename={(tabId, title) => dispatch({ type: 'rename-tab', tabId, title })}
         />
         <button
           className="icon-button"
           aria-label={t('topbar.newTab', 'New tab')}
           title={`${t('topbar.newTab', 'New tab')} (${modLabel}T)`}
-          onClick={() => void getActiveCwd().then((cwd) => dispatch({ type: 'new-tab', cwd }))}
+          onClick={() => setNewTabOpen(true)}
         >
           +
+        </button>
+        <button
+          className="icon-button"
+          aria-label={t('topbar.openInEditor', 'Open in VS Code')}
+          title={t('topbar.openInEditor', 'Open current folder in VS Code')}
+          onClick={() => void openInEditor()}
+        >
+          {'</>'}
+        </button>
+        <button
+          className="icon-button"
+          aria-label={t('topbar.shortcuts', 'Keyboard shortcuts')}
+          title={`${t('topbar.shortcuts', 'Keyboard shortcuts')} (${modLabel}/)`}
+          onClick={() => setShortcutsOpen(true)}
+        >
+          ⌨
         </button>
         <button
           className="icon-button settings-button"
@@ -399,6 +434,29 @@ export default function App(): ReactElement {
           onClose={() => {
             setSettingsOpen(false)
             refocusTerminal()
+          }}
+        />
+      )}
+      {shortcutsOpen && (
+        <ShortcutsModal
+          onClose={() => {
+            setShortcutsOpen(false)
+            refocusTerminal()
+          }}
+        />
+      )}
+      {newTabOpen && (
+        <NewTabDialog
+          shells={shells}
+          onCancel={() => {
+            setNewTabOpen(false)
+            refocusTerminal()
+          }}
+          onCreate={({ title, shell }) => {
+            setNewTabOpen(false)
+            void getActiveCwd().then((cwd) =>
+              dispatch({ type: 'new-tab', cwd, title: title || undefined, shell })
+            )
           }}
         />
       )}

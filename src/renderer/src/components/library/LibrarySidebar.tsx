@@ -5,6 +5,8 @@ import { extractPlaceholderKeys } from '../../../../shared/types'
 import type { LibrarySidebarProps } from '../../contracts'
 import { useLibrary } from '../../hooks/useLibrary'
 import { matches } from '../../lib/search'
+import { loadExtraFolders, saveExtraFolders } from '../../lib/persist'
+import type { ExtraFolders } from '../../lib/persist'
 import { useT } from '../../lib/i18n'
 import HistoryPicker from './HistoryPicker'
 import PlaceholderForm, { runSnippet } from './PlaceholderForm'
@@ -66,6 +68,10 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   const [conflictMsg, setConflictMsg] = useState<string | null>(null)
   const [skippedOpen, setSkippedOpen] = useState(false)
   const [filter, setFilter] = useState('')
+  // User-created folders (may be empty) per section, plus the "new folder" prompt.
+  const [extraFolders, setExtraFolders] = useState<ExtraFolders>(loadExtraFolders)
+  const [newFolderFor, setNewFolderFor] = useState<keyof ExtraFolders | null>(null)
+  const [newFolderName, setNewFolderName] = useState('')
 
   // Sidebar search (gap 14): filter every section by name/command/host/folder.
   // Arabic-aware matching (gap 41) via the shared normalizer.
@@ -84,6 +90,30 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   useEffect(() => {
     saveFolderCollapsed(foldersCollapsed)
   }, [foldersCollapsed])
+
+  // Persist user-created folders whenever they change.
+  useEffect(() => {
+    saveExtraFolders(extraFolders)
+  }, [extraFolders])
+
+  const addFolder = (kind: keyof ExtraFolders, name: string): void => {
+    const folder = name.trim()
+    if (!folder) return
+    setExtraFolders((prev) =>
+      prev[kind].some((f) => f.localeCompare(folder, undefined, { sensitivity: 'base' }) === 0)
+        ? prev
+        : { ...prev, [kind]: [...prev[kind], folder] }
+    )
+  }
+
+  const removeFolder = (kind: keyof ExtraFolders, name: string): void =>
+    setExtraFolders((prev) => ({ ...prev, [kind]: prev[kind].filter((f) => f !== name) }))
+
+  const submitNewFolder = (): void => {
+    if (newFolderFor) addFolder(newFolderFor, newFolderName)
+    setNewFolderFor(null)
+    setNewFolderName('')
+  }
 
   const toggle = (section: string): void =>
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }))
@@ -167,18 +197,22 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     return true
   }
 
-  // Derive folder suggestions for each kind (sorted, unique, non-empty)
-  const snippetFolderSuggestions = Array.from(
-    new Set(lib.snippets.map((s) => s.folder).filter((f): f is string => !!f))
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+  // Folder suggestions for each kind: folders in use plus user-created (empty)
+  // ones, sorted, unique, non-empty.
+  const folderSuggestions = (
+    kind: keyof ExtraFolders,
+    used: Array<string | undefined>
+  ): string[] =>
+    Array.from(new Set([...used, ...extraFolders[kind]].filter((f): f is string => !!f))).sort(
+      (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+    )
 
-  const runbookFolderSuggestions = Array.from(
-    new Set(lib.runbooks.map((r) => r.folder).filter((f): f is string => !!f))
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-
-  const connectionFolderSuggestions = Array.from(
-    new Set(lib.connections.map((c) => c.folder).filter((f): f is string => !!f))
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+  const snippetFolderSuggestions = folderSuggestions('snippets', lib.snippets.map((s) => s.folder))
+  const runbookFolderSuggestions = folderSuggestions('runbooks', lib.runbooks.map((r) => r.folder))
+  const connectionFolderSuggestions = folderSuggestions(
+    'connections',
+    lib.connections.map((c) => c.folder)
+  )
 
   const skippedCount = lib.skippedFiles.length
 
@@ -234,16 +268,19 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={q ? false : collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
+        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('snippets') }}
       >
-        {fSnippets.length === 0 ? (
+        {fSnippets.length === 0 && (q || extraFolders.snippets.length === 0) ? (
           <div className="section-empty">{q ? 'No matching snippets.' : t('sidebar.emptySnippets', 'No snippets yet — add one to save a command.')}</div>
         ) : (
           <GroupedItems
             sectionKind="snippets"
             items={fSnippets}
+            extraFolderNames={q ? [] : extraFolders.snippets}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
+            onDeleteFolder={(folder) => removeFolder('snippets', folder)}
             renderItem={(s) => (
               <div key={s.id} className="library-item" role="button" tabIndex={0} onClick={() => pickSnippet(s)} onKeyDown={rowKey(() => pickSnippet(s))}>
                 <div className="item-name" dir="auto">{s.locked && '🔒 '}{s.dangerous && '⚠ '}{s.name}</div>
@@ -275,16 +312,19 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={q ? false : collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
+        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('runbooks') }}
       >
-        {fRunbooks.length === 0 ? (
+        {fRunbooks.length === 0 && (q || extraFolders.runbooks.length === 0) ? (
           <div className="section-empty">{q ? 'No matching runbooks.' : t('sidebar.emptyRunbooks', 'No runbooks yet — add one to guide a procedure.')}</div>
         ) : (
           <GroupedItems
             sectionKind="runbooks"
             items={fRunbooks}
+            extraFolderNames={q ? [] : extraFolders.runbooks}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
+            onDeleteFolder={(folder) => removeFolder('runbooks', folder)}
             renderItem={(r) => (
               <div key={r.id} className="library-item" role="button" tabIndex={0} onClick={() => pickRunbook(r)} onKeyDown={rowKey(() => pickRunbook(r))}>
                 <div className="item-name" dir="auto">{r.locked && '🔒 '}{r.name}</div>
@@ -316,6 +356,7 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         collapsed={q ? false : collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
+        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('connections') }}
         extraActions={
           <button
             className="icon-button"
@@ -324,15 +365,17 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
           >⤓</button>
         }
       >
-        {fConnections.length === 0 ? (
+        {fConnections.length === 0 && (q || extraFolders.connections.length === 0) ? (
           <div className="section-empty">{q ? 'No matching connections.' : t('sidebar.emptyConnections', 'No connections — add one to save a server.')}</div>
         ) : (
           <GroupedItems
             sectionKind="connections"
             items={fConnections}
+            extraFolderNames={q ? [] : extraFolders.connections}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
             onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
+            onDeleteFolder={(folder) => removeFolder('connections', folder)}
             renderItem={(c) => (
               <div key={c.id} className="library-item" role="button" tabIndex={0} onClick={() => pickConnection(c)} onKeyDown={rowKey(() => pickConnection(c))}>
                 <div className="item-name">
@@ -481,6 +524,40 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         </div>
       )}
 
+      {/* ---- New folder prompt ---- */}
+      {newFolderFor && (
+        <div className="modal-overlay" onClick={() => setNewFolderFor(null)}>
+          <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">New {newFolderFor.slice(0, -1)} folder</span>
+              <button className="icon-button" aria-label="Close" onClick={() => setNewFolderFor(null)}>×</button>
+            </div>
+            <input
+              autoFocus
+              className="field-input"
+              placeholder="Folder name"
+              value={newFolderName}
+              spellCheck={false}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); submitNewFolder() }
+                else if (e.key === 'Escape') setNewFolderFor(null)
+              }}
+            />
+            <p className="settings-hint">
+              The folder shows in this section right away; move items into it by setting
+              their folder to this name.
+            </p>
+            <div className="form-actions">
+              <button className="btn-ghost" onClick={() => setNewFolderFor(null)}>Cancel</button>
+              <button className="btn-primary" disabled={!newFolderName.trim()} onClick={submitNewFolder}>
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ---- Skipped files detail modal (gap 34) ---- */}
       {skippedOpen && (
         <div className="modal-overlay" onClick={() => setSkippedOpen(false)}>
@@ -522,18 +599,24 @@ interface HasFolder {
 interface GroupedItemsProps<T extends HasFolder> {
   sectionKind: string
   items: T[]
+  /** User-created folders to show even when they hold no items yet. */
+  extraFolderNames: string[]
   isFolderCollapsed(sectionKind: string, folderName: string): boolean
   onToggleFolder(sectionKind: string, folderName: string): void
   onExportFolder(folder: string): void
+  /** Remove an empty user-created folder. */
+  onDeleteFolder(folder: string): void
   renderItem(item: T): ReactElement
 }
 
 function GroupedItems<T extends HasFolder>({
   sectionKind,
   items,
+  extraFolderNames,
   isFolderCollapsed,
   onToggleFolder,
   onExportFolder,
+  onDeleteFolder,
   renderItem
 }: GroupedItemsProps<T>): ReactElement {
   // Split into foldered and loose
@@ -550,8 +633,12 @@ function GroupedItems<T extends HasFolder>({
     }
   }
 
+  // Folders to show: those holding items, plus user-created ones still empty.
+  const folderNames = new Set<string>(folderMap.keys())
+  for (const name of extraFolderNames) folderNames.add(name)
+
   // Sort folders alphabetically, case-insensitive
-  const sortedFolders = Array.from(folderMap.keys()).sort((a, b) =>
+  const sortedFolders = Array.from(folderNames).sort((a, b) =>
     a.localeCompare(b, undefined, { sensitivity: 'base' })
   )
 
@@ -563,6 +650,7 @@ function GroupedItems<T extends HasFolder>({
     <>
       {sortedFolders.map((folderName) => {
         const folderItems = (folderMap.get(folderName) ?? []).slice().sort(sortByName)
+        const isEmpty = folderItems.length === 0
         const isCollapsed = isFolderCollapsed(sectionKind, folderName)
         return (
           <div key={folderName} className="folder-group">
@@ -577,15 +665,28 @@ function GroupedItems<T extends HasFolder>({
                 <span className="folder-name">{folderName}</span>
                 <span className="section-count">{folderItems.length}</span>
               </button>
-              <button
-                className="icon-button item-btn folder-export-btn"
-                title={`Export folder "${folderName}"`}
-                onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
-              >⤒</button>
+              {isEmpty ? (
+                // An empty folder has nothing to export — offer removal instead.
+                <button
+                  className="icon-button item-btn danger folder-export-btn"
+                  title={`Delete empty folder "${folderName}"`}
+                  onClick={(e) => { e.stopPropagation(); onDeleteFolder(folderName) }}
+                >🗑</button>
+              ) : (
+                <button
+                  className="icon-button item-btn folder-export-btn"
+                  title={`Export folder "${folderName}"`}
+                  onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
+                >⤒</button>
+              )}
             </div>
             {!isCollapsed && (
               <div className="folder-items">
-                {folderItems.map((item) => renderItem(item))}
+                {isEmpty ? (
+                  <div className="section-empty">Empty — set an item's folder to “{folderName}”.</div>
+                ) : (
+                  folderItems.map((item) => renderItem(item))
+                )}
               </div>
             )}
           </div>
@@ -602,6 +703,7 @@ function Section({
   collapsed,
   onToggle,
   onAdd,
+  onNewFolder,
   extraActions,
   children
 }: {
@@ -610,6 +712,7 @@ function Section({
   collapsed: boolean | undefined
   onToggle(): void
   onAdd(): void
+  onNewFolder?(): void
   extraActions?: React.ReactNode
   children: React.ReactNode
 }): ReactElement {
@@ -622,6 +725,9 @@ function Section({
           <span className="section-count">{count}</span>
         </button>
         {extraActions}
+        {onNewFolder && (
+          <button className="icon-button" title="New folder" onClick={onNewFolder}>🗂</button>
+        )}
         <button className="icon-button" title={`New ${title.slice(0, -1).toLowerCase()}`} onClick={onAdd}>+</button>
       </div>
       {!collapsed && <div className="section-body">{children}</div>}

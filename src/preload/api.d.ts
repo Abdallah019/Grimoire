@@ -51,6 +51,10 @@ export interface RendererApi {
     /** Best-effort cwd of the running pty ('' for ssh, Windows, or on failure). */
     getCwd(ptyId: string): Promise<string>
   }
+  shells: {
+    /** OS-sanctioned login shells (full paths), default first. */
+    list(): Promise<string[]>
+  }
   terminal: {
     /** Save scrollback text to a user-chosen file. */
     saveScrollback(text: string): Promise<'saved' | 'canceled'>
@@ -93,6 +97,10 @@ export interface RendererApi {
   dialog: {
     /** Open a file picker; returns the chosen absolute path or '' if canceled. */
     pickFile(): Promise<string>
+  }
+  editor: {
+    /** Open a folder in VS Code. 'no-dir' = empty path, 'failed' = editor not found. */
+    open(dir: string): Promise<'opened' | 'failed' | 'no-dir'>
   }
   runlog: {
     append(entry: RunLogEntry): Promise<void>

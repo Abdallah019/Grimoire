@@ -18,6 +18,8 @@ export const IPC = {
   PtyExit: 'pty:exit',
   // event: (id: string, title: string) — foreground process name or OSC title
   PtyTitle: 'pty:title',
+  // invoke: () => string[]  (OS-sanctioned login shells; the first is the default)
+  ShellsList: 'shells:list',
 
   // invoke: (kind: LibraryKind) => LibraryItemMap[kind][]
   LibraryList: 'library:list',
@@ -96,6 +98,9 @@ export const IPC = {
   LibraryImportSshConfig: 'library:importSshConfig',
   // invoke: () => string  (open-file dialog, returns chosen path or '')
   DialogPickFile: 'dialog:pickFile',
+
+  // invoke: (dir: string) => 'opened' | 'failed' | 'no-dir'  (open a folder in VS Code)
+  ShellOpenInEditor: 'shell:openInEditor',
 
   // invoke: (entry: RunLogEntry) => void  (append a runbook-run record)
   RunLogAppend: 'runlog:append',

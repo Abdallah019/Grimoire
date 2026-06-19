@@ -15,7 +15,7 @@ export function isMod(event: KeyboardEvent): boolean {
  * Digit keys 1-9 and [ ] are added for tab switching.
  */
 export const APP_SHORTCUT_KEYS: ReadonlySet<string> = new Set([
-  'k', 't', 'w', 'd', 'b',
+  'k', 't', 'w', 'd', 'b', '/',
   '1', '2', '3', '4', '5', '6', '7', '8', '9',
   '[', ']'
 ])

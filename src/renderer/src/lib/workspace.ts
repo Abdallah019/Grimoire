@@ -14,20 +14,22 @@ export interface SessionDesc {
   color?: string
   /** Starting directory for local shell sessions. */
   cwd?: string
+  /** Local shell to launch (full path); undefined uses the system default. */
+  shell?: string
   title: string
 }
 
 export interface TabState {
   id: string
   title: string
+  /** User-supplied rename; overrides the live session title when set. */
+  customTitle?: string
   /** 1 session, or 2 when split. */
   sessions: SessionDesc[]
   /** Key of the focused session within this tab. */
   activeSession: string
   /** True when the tab has unread output since last focus. */
   hasActivity: boolean
-  /** When true, keyboard input is mirrored to all panes in this tab. */
-  broadcastInput: boolean
 }
 
 export interface WorkspaceState {
@@ -36,20 +38,21 @@ export interface WorkspaceState {
 }
 
 export type WorkspaceAction =
-  | { type: 'new-tab'; cwd?: string }
+  | { type: 'new-tab'; cwd?: string; title?: string; shell?: string }
   | { type: 'open-connection'; connection: Connection }
   | { type: 'select-tab'; tabId: string }
   | { type: 'select-tab-by-index'; index: number }
   | { type: 'select-next-tab' }
   | { type: 'select-prev-tab' }
   | { type: 'close-tab'; tabId: string }
+  | { type: 'move-tab'; fromId: string; toId: string }
+  | { type: 'rename-tab'; tabId: string; title: string }
   | { type: 'split-active-tab'; cwd?: string }
   | { type: 'focus-session'; tabId: string; sessionKey: string }
   | { type: 'pty-created'; sessionKey: string; ptyId: string }
   | { type: 'session-exited'; sessionKey: string }
   | { type: 'session-title'; sessionKey: string; title: string }
   | { type: 'tab-activity'; tabId: string }
-  | { type: 'toggle-broadcast'; tabId: string }
 
 const uid = (): string => crypto.randomUUID()
 
@@ -58,15 +61,32 @@ interface SessionInit {
   sshOptions?: string
   color?: string
   cwd?: string
+  shell?: string
 }
 
 function makeSession(title: string, init: SessionInit = {}): SessionDesc {
   return { key: uid(), id: null, title, ...init }
 }
 
-function makeShellTab(cwd?: string): TabState {
-  const session = makeSession('Shell', { cwd })
-  return { id: uid(), title: 'Shell', sessions: [session], activeSession: session.key, hasActivity: false, broadcastInput: false }
+interface ShellTabInit {
+  cwd?: string
+  /** User-supplied tab name from the new-tab dialog (sets customTitle). */
+  title?: string
+  /** Shell to launch (full path); undefined uses the system default. */
+  shell?: string
+}
+
+function makeShellTab(init: ShellTabInit = {}): TabState {
+  const title = init.title?.trim()
+  const session = makeSession(title || 'Shell', { cwd: init.cwd, shell: init.shell })
+  return {
+    id: uid(),
+    title: 'Shell',
+    customTitle: title || undefined,
+    sessions: [session],
+    activeSession: session.key,
+    hasActivity: false
+  }
 }
 
 export function initialWorkspace(): WorkspaceState {
@@ -80,14 +100,15 @@ export function serializeWorkspace(state: WorkspaceState): WorkspaceSnapshot {
     activeTabIndex: Math.max(0, state.tabs.findIndex((t) => t.id === state.activeTabId)),
     tabs: state.tabs.map((t) => ({
       title: t.title,
-      broadcastInput: t.broadcastInput,
+      customTitle: t.customTitle,
       activeSessionIndex: Math.max(0, t.sessions.findIndex((s) => s.key === t.activeSession)),
       sessions: t.sessions.map((s) => ({
         title: s.title,
         sshHost: s.sshHost,
         sshOptions: s.sshOptions,
         color: s.color,
-        cwd: s.cwd
+        cwd: s.cwd,
+        shell: s.shell
       }))
     }))
   }
@@ -104,17 +125,18 @@ export function restoreWorkspace(snap: WorkspaceSnapshot): WorkspaceState | null
           sshHost: s.sshHost,
           sshOptions: s.sshOptions,
           color: s.color,
-          cwd: s.cwd
+          cwd: s.cwd,
+          shell: s.shell
         })
       )
       const activeIdx = Math.min(Math.max(0, t.activeSessionIndex), sessions.length - 1)
       return {
         id: uid(),
         title: t.title || 'Shell',
+        customTitle: t.customTitle || undefined,
         sessions,
         activeSession: sessions[activeIdx].key,
-        hasActivity: false,
-        broadcastInput: !!t.broadcastInput
+        hasActivity: false
       }
     })
   if (!tabs.length) return null
@@ -136,7 +158,7 @@ function removeTab(state: WorkspaceState, tabId: string): WorkspaceState {
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
     case 'new-tab': {
-      const tab = makeShellTab(action.cwd)
+      const tab = makeShellTab({ cwd: action.cwd, title: action.title, shell: action.shell })
       return { tabs: [...state.tabs, tab], activeTabId: tab.id }
     }
     case 'open-connection': {
@@ -150,8 +172,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         title: action.connection.name,
         sessions: [session],
         activeSession: session.key,
-        hasActivity: false,
-        broadcastInput: false
+        hasActivity: false
       }
       return { tabs: [...state.tabs, tab], activeTabId: tab.id }
     }
@@ -196,16 +217,38 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     }
     case 'close-tab':
       return removeTab(state, action.tabId)
+    case 'move-tab': {
+      // Drag-reorder: lift `fromId` out and drop it where `toId` sits. The
+      // active tab is unchanged — reordering must not steal focus.
+      if (action.fromId === action.toId) return state
+      const from = state.tabs.findIndex((t) => t.id === action.fromId)
+      const to = state.tabs.findIndex((t) => t.id === action.toId)
+      if (from === -1 || to === -1) return state
+      const tabs = state.tabs.slice()
+      const [moved] = tabs.splice(from, 1)
+      tabs.splice(to, 0, moved)
+      return { ...state, tabs }
+    }
+    case 'rename-tab': {
+      const title = action.title.trim().slice(0, 60)
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.id === action.tabId ? { ...t, customTitle: title || undefined } : t
+        )
+      }
+    }
     case 'split-active-tab': {
       const tab = state.tabs.find((t) => t.id === state.activeTabId)
       if (!tab || tab.sessions.length >= 2) return state
       const focused = tab.sessions.find((s) => s.key === tab.activeSession) ?? tab.sessions[0]
-      // The new pane targets the same host as the one being split.
+      // The new pane targets the same host / shell as the one being split.
       const session = makeSession(focused.title, {
         sshHost: focused.sshHost,
         sshOptions: focused.sshOptions,
         color: focused.color,
-        cwd: action.cwd
+        cwd: action.cwd,
+        shell: focused.shell
       })
       return {
         ...state,
@@ -234,14 +277,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         tabs: state.tabs.map((t) =>
           t.id === action.tabId ? { ...t, hasActivity: true } : t
-        )
-      }
-    }
-    case 'toggle-broadcast': {
-      return {
-        ...state,
-        tabs: state.tabs.map((t) =>
-          t.id === action.tabId ? { ...t, broadcastInput: !t.broadcastInput } : t
         )
       }
     }

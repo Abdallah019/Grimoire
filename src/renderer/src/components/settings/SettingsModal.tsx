@@ -262,6 +262,19 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           />
           <span>Reopen tabs &amp; connections on launch</span>
         </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.autoRun}
+            onChange={(e) => update({ autoRun: e.target.checked })}
+          />
+          <span>Run commands on click &amp; paste (append Enter)</span>
+        </label>
+        <p className="settings-hint">
+          Off by default: snippets and pastes are typed into the terminal and you press
+          Enter yourself. Turn this on to run them immediately. Multi-line pastes always
+          ask first.
+        </p>
 
         <div className="settings-divider" />
 

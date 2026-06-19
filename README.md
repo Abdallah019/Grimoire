@@ -74,3 +74,7 @@ skipped on load, never deleted.
 | ⌘/Ctrl + D | Split pane |
 | ⌘/Ctrl + B | Toggle library sidebar |
 | ⌘/Ctrl + F | Find in scrollback |
+| ⌘/Ctrl + / | Show the keyboard-shortcuts reference |
+
+Drag a tab to reorder it. The full list (with mouse gestures) lives behind the
+⌨ button in the top bar.

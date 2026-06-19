@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,7 +11,7 @@ import * as activity from './activity'
 import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
-import { PtyManager } from './pty'
+import { PtyManager, listShells } from './pty'
 import * as runlog from './runlog'
 import * as secrets from './secrets'
 import * as settings from './settings'
@@ -48,6 +49,48 @@ migrateLegacyUserData()
 // Generous: a confirmed paste arrives as ONE write, so this must comfortably
 // exceed any realistic paste while still bounding a runaway sender.
 const MAX_WRITE_BYTES = 8_000_000
+
+/**
+ * Open a folder in VS Code. macOS launches the app bundle via `open -a` so we
+ * don't depend on the `code` CLI being on PATH; elsewhere we invoke `code`.
+ * Local launch only — no network (ADR 0003). Resolves 'opened' once the child
+ * spawns and 'failed' if VS Code (or the CLI) isn't found.
+ */
+function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
+  if (typeof dir !== 'string' || !dir) return Promise.resolve('no-dir')
+  return new Promise((resolve) => {
+    let settled = false
+    const done = (r: 'opened' | 'failed'): void => {
+      if (!settled) {
+        settled = true
+        resolve(r)
+      }
+    }
+    try {
+      if (process.platform === 'darwin') {
+        // `open` exits quickly: code 0 = VS Code launched, non-zero = not found.
+        const child = spawn('open', ['-a', 'Visual Studio Code', dir], { stdio: 'ignore' })
+        child.once('error', () => done('failed'))
+        child.once('exit', (code) => done(code === 0 ? 'opened' : 'failed'))
+      } else {
+        // The `code` CLI signals a running instance and detaches; a missing CLI
+        // surfaces as an ENOENT 'error'. Windows needs the shell for the .cmd shim.
+        const child = spawn('code', [dir], {
+          detached: true,
+          stdio: 'ignore',
+          shell: process.platform === 'win32'
+        })
+        child.once('error', () => done('failed'))
+        child.once('spawn', () => {
+          child.unref()
+          done('opened')
+        })
+      }
+    } catch {
+      done('failed')
+    }
+  })
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -101,7 +144,8 @@ function isPtyCreateOptions(opts: unknown): opts is PtyCreateOptions {
     typeof o.cols === 'number' &&
     typeof o.rows === 'number' &&
     (o.sshHost === undefined || typeof o.sshHost === 'string') &&
-    (o.cwd === undefined || typeof o.cwd === 'string')
+    (o.cwd === undefined || typeof o.cwd === 'string') &&
+    (o.shell === undefined || typeof o.shell === 'string')
   )
 }
 
@@ -110,6 +154,7 @@ function registerIpc(): void {
     if (!isPtyCreateOptions(opts)) throw new Error('Invalid pty options')
     return ptys.create(opts, event.sender)
   })
+  handle(IPC.ShellsList, () => listShells())
   on(IPC.PtyWrite, (_event, id, data) => {
     // A malformed payload must not throw inside an ipcMain.on listener.
     if (typeof id !== 'string' || typeof data !== 'string' || data.length > MAX_WRITE_BYTES) return
@@ -229,6 +274,9 @@ function registerIpc(): void {
   handle(IPC.DialogPickFile, (event) =>
     library.pickFile(BrowserWindow.fromWebContents(event.sender))
   )
+
+  // Open the focused pane's folder in VS Code (local launch only — ADR 0003).
+  handle(IPC.ShellOpenInEditor, (_event, dir) => openInEditor(dir as string))
 
   // Gap 23: runbook run log
   handle(IPC.RunLogAppend, (_event, entry) => runlog.append(entry as never))

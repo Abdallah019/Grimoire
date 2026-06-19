@@ -38,9 +38,17 @@ const RESTORE_PREF_KEY = 'grimoire.restoreTabsOnLaunch'
 export interface WorkspaceSnapshot {
   tabs: Array<{
     title: string
-    broadcastInput: boolean
+    /** User-supplied tab name, so a renamed/named tab survives restart. */
+    customTitle?: string
     activeSessionIndex: number
-    sessions: Array<{ title: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string }>
+    sessions: Array<{
+      title: string
+      sshHost?: string
+      sshOptions?: string
+      color?: string
+      cwd?: string
+      shell?: string
+    }>
   }>
   activeTabIndex: number
 }
@@ -86,3 +94,27 @@ export function addSessionCommand(cmd: string): void {
   list.unshift(c)
   write(SESSION_CMDS_KEY, list.slice(0, SESSION_CMDS_CAP))
 }
+
+// ---- User-created library folders, per section ----
+// Folders are normally derived from each item's `folder` field, so an empty one
+// can't exist. This lets a user create a folder up front (and keep it after its
+// items leave) by remembering the names per section. Per-machine, like the rest.
+
+export interface ExtraFolders {
+  snippets: string[]
+  runbooks: string[]
+  connections: string[]
+}
+
+const EXTRA_FOLDERS_KEY = 'grimoire.extraFolders'
+
+export const loadExtraFolders = (): ExtraFolders => {
+  const v = read<Partial<ExtraFolders>>(EXTRA_FOLDERS_KEY)
+  return {
+    snippets: v?.snippets ?? [],
+    runbooks: v?.runbooks ?? [],
+    connections: v?.connections ?? []
+  }
+}
+
+export const saveExtraFolders = (m: ExtraFolders): void => write(EXTRA_FOLDERS_KEY, m)

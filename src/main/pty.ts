@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
@@ -9,6 +10,29 @@ import type { PtyCreateOptions } from '../shared/types'
 function defaultShell(): string {
   if (process.platform === 'win32') return 'powershell.exe'
   return process.env.SHELL || '/bin/bash'
+}
+
+/**
+ * The shells the user may launch, default first. On macOS/Linux this is the
+ * OS-sanctioned list from /etc/shells (the same allowlist `chsh` honors); the
+ * user's $SHELL is forced to the front even if /etc/shells omits it. This list
+ * is BOTH what the new-tab picker offers and what `create` validates against,
+ * so the renderer can never ask main to spawn an arbitrary binary.
+ */
+export function listShells(): string[] {
+  const def = defaultShell()
+  if (process.platform === 'win32') {
+    return [...new Set([def, 'powershell.exe', 'cmd.exe'])]
+  }
+  try {
+    const fromEtc = readFileSync('/etc/shells', 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'))
+    return [...new Set([def, ...fromEtc])]
+  } catch {
+    return [def]
+  }
 }
 
 /**
@@ -76,7 +100,11 @@ export class PtyManager {
     // ADR 0002: connections run the system `ssh` binary; no SSH library, no credentials.
     // Extra options (port-forwards, -p, -J…) come first; "--" then makes ssh treat
     // the value strictly as a destination, never an option.
-    const file = opts.sshHost ? 'ssh' : defaultShell()
+    // A requested shell must be on the allowlist; otherwise fall back to the
+    // default so a tampered renderer can't run an arbitrary command.
+    const localShell =
+      opts.shell && listShells().includes(opts.shell) ? opts.shell : defaultShell()
+    const file = opts.sshHost ? 'ssh' : localShell
     const args = opts.sshHost
       ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
       : defaultShellArgs()
