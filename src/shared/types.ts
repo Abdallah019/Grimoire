@@ -137,14 +137,6 @@ export interface AppSettings {
   rightClickPaste: boolean
   /** Reopen the previous tabs/connections on launch. */
   restoreTabsOnLaunch: boolean
-  /**
-   * Opt-in (default off): append a trailing Enter so a command runs the moment
-   * it's typed from the library (snippet click) or pasted, instead of waiting
-   * for the user to press Enter. Off preserves the ADR 0002 transparency rule
-   * (every keystroke visible before it runs). Multi-line text still goes through
-   * the paste guard regardless.
-   */
-  autoRun: boolean
   /** UI language; 'ar' switches the interface to Arabic + RTL (gap 42). */
   language: 'en' | 'ar'
   /**
@@ -164,7 +156,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   copyOnSelect: false,
   rightClickPaste: false,
   restoreTabsOnLaunch: true,
-  autoRun: false,
   language: 'en',
   keybindings: {}
 }

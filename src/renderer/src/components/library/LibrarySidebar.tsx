@@ -70,8 +70,10 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
   const [skippedOpen, setSkippedOpen] = useState(false)
   const [filter, setFilter] = useState('')
   // User-created folders (may be empty) per section, plus the "new folder" prompt.
+  // newFolderParent is the path the new folder nests under ('' = top level).
   const [extraFolders, setExtraFolders] = useState<ExtraFolders>(loadExtraFolders)
   const [newFolderFor, setNewFolderFor] = useState<keyof ExtraFolders | null>(null)
+  const [newFolderParent, setNewFolderParent] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
 
   // Sidebar search (gap 14): filter every section by name/command/host/folder.
@@ -113,7 +115,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
   useEscapeKey(() => {
     if (skippedOpen) setSkippedOpen(false)
     else if (confirming) setConfirming(null)
-    else if (newFolderFor) { setNewFolderFor(null); setNewFolderName('') }
+    else if (newFolderFor) closeNewFolder()
   })
 
   const addFolder = (kind: keyof ExtraFolders, name: string): void => {
@@ -129,10 +131,26 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
   const removeFolder = (kind: keyof ExtraFolders, name: string): void =>
     setExtraFolders((prev) => ({ ...prev, [kind]: prev[kind].filter((f) => f !== name) }))
 
-  const submitNewFolder = (): void => {
-    if (newFolderFor) addFolder(newFolderFor, newFolderName)
-    setNewFolderFor(null)
+  // Open the "new folder" prompt — at the top level, or nested under `parent`
+  // (a full folder path) when the ＋ on a folder row is clicked.
+  const openNewFolder = (kind: keyof ExtraFolders, parent = ''): void => {
     setNewFolderName('')
+    setNewFolderParent(parent)
+    setNewFolderFor(kind)
+  }
+
+  const closeNewFolder = (): void => {
+    setNewFolderFor(null)
+    setNewFolderParent('')
+    setNewFolderName('')
+  }
+
+  const submitNewFolder = (): void => {
+    const name = newFolderName.trim()
+    if (newFolderFor && name) {
+      addFolder(newFolderFor, newFolderParent ? `${newFolderParent}/${name}` : name)
+    }
+    closeNewFolder()
   }
 
   const toggle = (section: string): void =>
@@ -283,7 +301,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
         collapsed={q ? false : collapsed['snippets']}
         onToggle={() => toggle('snippets')}
         onAdd={() => setEditing({ kind: 'snippet' })}
-        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('snippets') }}
+        onNewFolder={() => openNewFolder('snippets')}
       >
         {fSnippets.length === 0 && (q || extraFolders.snippets.length === 0) ? (
           <div className="section-empty">{q ? 'No matching snippets.' : t('sidebar.emptySnippets', 'No snippets yet — add one to save a command.')}</div>
@@ -294,6 +312,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
             extraFolderNames={q ? [] : extraFolders.snippets}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onNewSubfolder={(parent) => openNewFolder('snippets', parent)}
             onDeleteFolder={(folder) => removeFolder('snippets', folder)}
             renderItem={(s) => (
               <div key={s.id} className="library-item" role="button" tabIndex={0} onClick={() => pickSnippet(s)} onKeyDown={rowKey(() => pickSnippet(s))}>
@@ -326,7 +345,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
         collapsed={q ? false : collapsed['runbooks']}
         onToggle={() => toggle('runbooks')}
         onAdd={() => setEditing({ kind: 'runbook' })}
-        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('runbooks') }}
+        onNewFolder={() => openNewFolder('runbooks')}
       >
         {fRunbooks.length === 0 && (q || extraFolders.runbooks.length === 0) ? (
           <div className="section-empty">{q ? 'No matching runbooks.' : t('sidebar.emptyRunbooks', 'No runbooks yet — add one to guide a procedure.')}</div>
@@ -337,6 +356,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
             extraFolderNames={q ? [] : extraFolders.runbooks}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onNewSubfolder={(parent) => openNewFolder('runbooks', parent)}
             onDeleteFolder={(folder) => removeFolder('runbooks', folder)}
             renderItem={(r) => (
               <div key={r.id} className="library-item" role="button" tabIndex={0} onClick={() => pickRunbook(r)} onKeyDown={rowKey(() => pickRunbook(r))}>
@@ -369,7 +389,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
         collapsed={q ? false : collapsed['connections']}
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
-        onNewFolder={() => { setNewFolderName(''); setNewFolderFor('connections') }}
+        onNewFolder={() => openNewFolder('connections')}
       >
         {fConnections.length === 0 && (q || extraFolders.connections.length === 0) ? (
           <div className="section-empty">{q ? 'No matching connections.' : t('sidebar.emptyConnections', 'No connections — add one to save a server.')}</div>
@@ -380,6 +400,7 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
             extraFolderNames={q ? [] : extraFolders.connections}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
+            onNewSubfolder={(parent) => openNewFolder('connections', parent)}
             onDeleteFolder={(folder) => removeFolder('connections', folder)}
             renderItem={(c) => (
               <div key={c.id} className="library-item" role="button" tabIndex={0} onClick={() => pickConnection(c)} onKeyDown={rowKey(() => pickConnection(c))}>
@@ -529,34 +550,40 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
         </div>
       )}
 
-      {/* ---- New folder prompt ---- */}
+      {/* ---- New folder prompt (top-level or nested under a parent) ---- */}
       {newFolderFor && (
-        <div className="modal-overlay" onClick={() => setNewFolderFor(null)}>
+        <div className="modal-overlay" onClick={closeNewFolder}>
           <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <span className="modal-title">New {newFolderFor.slice(0, -1)} folder</span>
-              <button className="icon-button" aria-label="Close" onClick={() => setNewFolderFor(null)}>×</button>
+              <span className="modal-title">
+                {newFolderParent
+                  ? t('folder.newIn', 'New folder in “{parent}”').replace('{parent}', newFolderParent)
+                  : t('folder.new', 'New folder')}
+              </span>
+              <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={closeNewFolder}>×</button>
             </div>
             <input
               autoFocus
               className="field-input"
-              placeholder="Folder name"
+              placeholder={t('folder.namePlaceholder', 'Folder name')}
               value={newFolderName}
               spellCheck={false}
               onChange={(e) => setNewFolderName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); submitNewFolder() }
-                else if (e.key === 'Escape') setNewFolderFor(null)
+                else if (e.key === 'Escape') closeNewFolder()
               }}
             />
             <p className="settings-hint">
-              The folder shows in this section right away; move items into it by setting
-              their folder to this name.
+              {t(
+                'folder.hint',
+                'The folder shows in this section right away; move items into it by setting their folder to this name.'
+              )}
             </p>
             <div className="form-actions">
-              <button className="btn-ghost" onClick={() => setNewFolderFor(null)}>Cancel</button>
+              <button className="btn-ghost" onClick={closeNewFolder}>{t('btn.cancel', 'Cancel')}</button>
               <button className="btn-primary" disabled={!newFolderName.trim()} onClick={submitNewFolder}>
-                Create
+                {t('folder.create', 'Create')}
               </button>
             </div>
           </div>
@@ -606,11 +633,29 @@ interface GroupedItemsProps<T extends HasFolder> {
   items: T[]
   /** User-created folders to show even when they hold no items yet. */
   extraFolderNames: string[]
-  isFolderCollapsed(sectionKind: string, folderName: string): boolean
-  onToggleFolder(sectionKind: string, folderName: string): void
-  /** Remove an empty user-created folder. */
-  onDeleteFolder(folder: string): void
+  isFolderCollapsed(sectionKind: string, folderPath: string): boolean
+  onToggleFolder(sectionKind: string, folderPath: string): void
+  /** Open the "new folder" prompt nested under this folder path. */
+  onNewSubfolder(parentPath: string): void
+  /** Remove an empty user-created folder (by full path). */
+  onDeleteFolder(folderPath: string): void
   renderItem(item: T): ReactElement
+}
+
+/**
+ * A folder tree node. A folder is a "/"-separated path (e.g. "Network/Switches"),
+ * so existing flat folders are just depth-1 paths — nesting needs no data change.
+ */
+interface FolderNode<T> {
+  name: string
+  path: string
+  items: T[]
+  children: Map<string, FolderNode<T>>
+}
+
+/** Split a folder path into clean segments ("a / / b" → ["a", "b"]). */
+function splitFolderPath(folder: string): string[] {
+  return folder.split('/').map((s) => s.trim()).filter(Boolean)
 }
 
 function GroupedItems<T extends HasFolder>({
@@ -619,76 +664,106 @@ function GroupedItems<T extends HasFolder>({
   extraFolderNames,
   isFolderCollapsed,
   onToggleFolder,
+  onNewSubfolder,
   onDeleteFolder,
   renderItem
 }: GroupedItemsProps<T>): ReactElement {
-  // Split into foldered and loose
-  const folderMap = new Map<string, T[]>()
+  const { t } = useT()
+  const root: FolderNode<T> = { name: '', path: '', items: [], children: new Map() }
   const loose: T[] = []
 
-  for (const item of items) {
-    if (item.folder) {
-      const existing = folderMap.get(item.folder) ?? []
-      existing.push(item)
-      folderMap.set(item.folder, existing)
-    } else {
-      loose.push(item)
+  // Walk/create the node chain for a path, returning the leaf node.
+  const ensurePath = (segments: string[]): FolderNode<T> => {
+    let node = root
+    let acc = ''
+    for (const seg of segments) {
+      acc = acc ? `${acc}/${seg}` : seg
+      let child = node.children.get(seg)
+      if (!child) {
+        child = { name: seg, path: acc, items: [], children: new Map() }
+        node.children.set(seg, child)
+      }
+      node = child
     }
+    return node
   }
 
-  // Folders to show: those holding items, plus user-created ones still empty.
-  const folderNames = new Set<string>(folderMap.keys())
-  for (const name of extraFolderNames) folderNames.add(name)
+  for (const item of items) {
+    const segments = item.folder ? splitFolderPath(item.folder) : []
+    if (segments.length === 0) loose.push(item)
+    else ensurePath(segments).items.push(item)
+  }
+  // User-created folders that may still be empty (full paths).
+  for (const name of extraFolderNames) {
+    const segments = splitFolderPath(name)
+    if (segments.length) ensurePath(segments)
+  }
 
-  // Sort folders alphabetically, case-insensitive
-  const sortedFolders = Array.from(folderNames).sort((a, b) =>
-    a.localeCompare(b, undefined, { sensitivity: 'base' })
-  )
-
-  // Sort items within each folder and loose items by name
   const sortByName = (a: HasFolder, b: HasFolder): number =>
     a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  const sortNodes = (a: FolderNode<T>, b: FolderNode<T>): number =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 
-  return (
-    <>
-      {sortedFolders.map((folderName) => {
-        const folderItems = (folderMap.get(folderName) ?? []).slice().sort(sortByName)
-        const isEmpty = folderItems.length === 0
-        const isCollapsed = isFolderCollapsed(sectionKind, folderName)
-        return (
-          <div key={folderName} className="folder-group">
-            {/* Export lives in Settings now; only an empty folder shows an action
-                (remove it). */}
-            <div className="folder-header">
-              <button
-                className="folder-row"
-                onClick={() => onToggleFolder(sectionKind, folderName)}
-              >
-                <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
-                <span className="folder-icon">{isCollapsed ? '📁' : '📂'}</span>
-                <span className="folder-name">{folderName}</span>
-                <span className="section-count">{folderItems.length}</span>
-              </button>
-              {isEmpty && (
-                <button
-                  className="icon-button item-btn danger folder-export-btn"
-                  title={`Delete empty folder "${folderName}"`}
-                  onClick={(e) => { e.stopPropagation(); onDeleteFolder(folderName) }}
-                >🗑</button>
-              )}
-            </div>
-            {!isCollapsed && (
-              <div className="folder-items">
-                {isEmpty ? (
-                  <div className="section-empty">Empty — set an item's folder to “{folderName}”.</div>
-                ) : (
-                  folderItems.map((item) => renderItem(item))
+  // Count items in this folder and everything nested under it.
+  const countDeep = (node: FolderNode<T>): number =>
+    node.items.length +
+    Array.from(node.children.values()).reduce((sum, c) => sum + countDeep(c), 0)
+
+  const renderNode = (node: FolderNode<T>): ReactElement => {
+    const childNodes = Array.from(node.children.values()).sort(sortNodes)
+    const folderItems = node.items.slice().sort(sortByName)
+    const isEmpty = childNodes.length === 0 && folderItems.length === 0
+    const isCollapsed = isFolderCollapsed(sectionKind, node.path)
+    return (
+      <div key={node.path} className="folder-group">
+        <div className="folder-header">
+          <button
+            className="folder-row"
+            onClick={() => onToggleFolder(sectionKind, node.path)}
+          >
+            <span className="section-arrow">{isCollapsed ? '▶' : '▼'}</span>
+            <span className="folder-icon">{isCollapsed ? '📁' : '📂'}</span>
+            <span className="folder-name" dir="auto">{node.name}</span>
+            <span className="section-count">{countDeep(node)}</span>
+          </button>
+          {/* Make a folder inside this one. */}
+          <button
+            className="icon-button item-btn folder-add-btn"
+            title={t('folder.newSub', 'New subfolder')}
+            onClick={(e) => { e.stopPropagation(); onNewSubfolder(node.path) }}
+          >＋</button>
+          {/* Only a folder with no items and no subfolders can be removed. */}
+          {isEmpty && (
+            <button
+              className="icon-button item-btn danger folder-add-btn"
+              title={t('folder.deleteEmpty', 'Delete empty folder “{name}”').replace('{name}', node.path)}
+              onClick={(e) => { e.stopPropagation(); onDeleteFolder(node.path) }}
+            >🗑</button>
+          )}
+        </div>
+        {!isCollapsed && (
+          <div className="folder-items">
+            {childNodes.map((child) => renderNode(child))}
+            {folderItems.map((item) => renderItem(item))}
+            {isEmpty && (
+              <div className="section-empty">
+                {t('folder.empty', 'Empty — set an item’s folder to “{path}”.').replace(
+                  '{path}',
+                  node.path
                 )}
               </div>
             )}
           </div>
-        )
-      })}
+        )}
+      </div>
+    )
+  }
+
+  const topNodes = Array.from(root.children.values()).sort(sortNodes)
+
+  return (
+    <>
+      {topNodes.map((node) => renderNode(node))}
       {loose.slice().sort(sortByName).map((item) => renderItem(item))}
     </>
   )

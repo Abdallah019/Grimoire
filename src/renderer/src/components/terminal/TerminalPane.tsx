@@ -179,12 +179,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         setPendingPaste(text)
         return
       }
-      // Single-line paste runs on arrival only when auto-run is opted in.
-      if (settingsRef.current.autoRun) {
-        event.preventDefault()
-        event.stopPropagation()
-        propsRef.current.onInput(text + '\r')
-      }
+      // Single-line paste: let xterm insert it as-is. Nothing runs until the
+      // user presses Enter (ADR 0002 — text is typed, never auto-executed).
     }
     container.addEventListener('paste', onPaste, true)
 
@@ -195,7 +191,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       void window.api.clipboard.read().then((text) => {
         if (!text) return
         if (/[\r\n]/.test(text)) setPendingPaste(text)
-        else propsRef.current.onInput(settingsRef.current.autoRun ? text + '\r' : text)
+        else propsRef.current.onInput(text)
       })
     }
     container.addEventListener('contextmenu', onContextMenu)
@@ -227,9 +223,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
             setPendingPaste(text)
             return 'guarded'
           }
-          // Opt-in auto-run (default off): a trailing Enter runs the command
-          // immediately. Off keeps ADR 0002 — the user presses Enter.
-          window.api.pty.write(ptyId, settingsRef.current.autoRun ? text + '\r' : text)
+          // Single-line: type it into the terminal and stop. The user presses
+          // Enter to run it (ADR 0002 — never auto-execute).
+          window.api.pty.write(ptyId, text)
           return 'typed'
         })
         unsubscribers.push(
@@ -434,6 +430,7 @@ function PasteGuard({
   onPaste(): void
   onCancel(): void
 }): ReactElement {
+  const { t } = useT()
   const lineCount = text.split(/\r\n|\r|\n/).filter((l) => l.length > 0).length
   const preview = text.length > 600 ? `${text.slice(0, 600)}…` : text
   return (
@@ -446,20 +443,26 @@ function PasteGuard({
     >
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span className="modal-title">Paste {lineCount} lines?</span>
-          <button className="icon-button" aria-label="Close" onClick={onCancel}>×</button>
+          <span className="modal-title">
+            {t('paste.title', 'Paste {n} lines?').replace('{n}', String(lineCount))}
+          </span>
+          <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onCancel}>×</button>
         </div>
         <p className="paste-warning">
-          Multi-line pastes can start running before you review them — each newline acts
-          like pressing Enter.
+          {t(
+            'paste.warning',
+            'Multi-line pastes can start running before you review them — each newline acts like pressing Enter.'
+          )}
         </p>
         <pre className="command-preview paste-preview">{preview}</pre>
         <div className="form-actions">
-          <button autoFocus className="btn-ghost" onClick={onCancel}>
-            Cancel
+          <button className="btn-ghost" onClick={onCancel}>
+            {t('btn.cancel', 'Cancel')}
           </button>
-          <button className="btn-primary" onClick={onPaste}>
-            Paste anyway
+          {/* Primary + autofocused: pressing Enter confirms the paste (the text
+              is typed into the terminal; the user still presses Enter to run). */}
+          <button autoFocus className="btn-primary" onClick={onPaste}>
+            {t('paste.confirm', 'Paste anyway')}
           </button>
         </div>
       </div>

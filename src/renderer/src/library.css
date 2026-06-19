@@ -416,6 +416,9 @@
 
 .folder-export-btn { flex: none; }
 
+/* The ＋ (new subfolder) and 🗑 (delete empty) buttons sit beside the row. */
+.folder-add-btn { flex: none; }
+
 .folder-icon {
   font-size: 11px;
   flex: none;
@@ -433,14 +436,16 @@
   text-overflow: ellipsis;
 }
 
-/* Containment must be visible: indent folder contents behind a guide line. */
+/* Containment must be visible: indent folder contents behind a guide line.
+   Logical props (inline-start) so nesting indents correctly in RTL too. Nested
+   folders reuse this rule, so each level indents one step further. */
 .folder-items {
-  margin-left: 14px;
-  border-left: 1px solid var(--border);
+  margin-inline-start: 14px;
+  border-inline-start: 1px solid var(--border);
   margin-bottom: 4px;
 }
 
-.folder-items .library-item { padding-left: 12px; }
+.folder-items .library-item { padding-inline-start: 12px; }
 
 /* ---- Editors ---- */
 

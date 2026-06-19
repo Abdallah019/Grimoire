@@ -79,7 +79,21 @@ const AR: Record<string, string> = {
   'settings.shortcuts': 'اختصارات لوحة المفاتيح',
   'settings.exportFolders': 'تصدير المجلدات…',
   'settings.importSsh': 'استيراد من ~/.ssh/config',
-  'settings.uninstall': 'إلغاء التثبيت'
+  'settings.uninstall': 'إلغاء التثبيت',
+  // paste guard
+  'paste.title': 'لصق {n} سطرًا؟',
+  'paste.warning':
+    'قد تبدأ عمليات اللصق متعددة الأسطر بالتنفيذ قبل مراجعتها — كل سطر جديد يعمل كضغط Enter.',
+  'paste.confirm': 'لصق على أي حال',
+  // folders
+  'folder.newSub': 'مجلد فرعي جديد',
+  'folder.new': 'مجلد جديد',
+  'folder.newIn': 'مجلد جديد داخل “{parent}”',
+  'folder.namePlaceholder': 'اسم المجلد',
+  'folder.create': 'إنشاء',
+  'folder.hint': 'يظهر المجلد في هذا القسم فورًا؛ انقل العناصر إليه بتعيين مجلدها إلى هذا الاسم.',
+  'folder.empty': 'فارغ — عيّن مجلد عنصر إلى “{path}”.',
+  'folder.deleteEmpty': 'حذف المجلد الفارغ “{name}”'
 }
 
 const CATALOG: Record<Lang, Record<string, string>> = { en: {}, ar: AR }
