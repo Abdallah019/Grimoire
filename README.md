@@ -16,6 +16,49 @@ The vocabulary is defined in [CONTEXT.md](CONTEXT.md). The three binding design
 decisions live in [docs/adr/](docs/adr/) — read them before changing anything they
 cover (stack, execution model, security model).
 
+## Installing
+
+Grimoire ships as a normal per-platform installer:
+
+| Platform | Installer | Installs to |
+|---|---|---|
+| **Windows** | `Grimoire Setup 0.4.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.4.0.dmg` | `/Applications/Grimoire.app` |
+
+The installer is **built once on a build machine** (which has the source + a
+compiler toolchain). The machines you actually run Grimoire on receive **only the
+installer file** — no source, no Node.js, no build tools.
+
+### End users — installing the app
+
+**Windows:** copy the `.exe` over and double-click it. SmartScreen may warn that
+the publisher is unrecognized (the build is unsigned) — choose **More info → Run
+anyway**. Uninstall via **Settings → Apps → Grimoire**; this also removes
+`%APPDATA%\Grimoire` (your library + settings).
+
+**macOS:** open the `.dmg` and drag **Grimoire** into **Applications**. On first
+launch Gatekeeper blocks the ad-hoc-signed build — **right-click the app → Open**,
+confirm once, and it opens normally thereafter.
+
+### Build machine — producing the installers
+
+`node-pty` is a native module compiled against Electron during `npm install`, so
+**build the Windows installer on Windows and the macOS installer on macOS** —
+cross-building is not reliable and yields a terminal that won't start.
+
+- **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
+  (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
+  `dist\Grimoire Setup 0.4.0.exe`.
+- **macOS:** install Node.js 20+ and Xcode Command Line Tools
+  (`xcode-select --install`), then `npm install && npm run dist` →
+  `dist/Grimoire-0.4.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  (required on Apple Silicon after the Electron fuses step); it is skipped on
+  non-macOS builds.
+
+To build the Windows `.exe` without keeping a Windows machine, a `windows-latest`
+GitHub Actions runner can produce it as a downloadable artifact — ask if you want
+the workflow added.
+
 ## Development
 
 ```sh
