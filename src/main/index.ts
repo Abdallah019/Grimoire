@@ -120,6 +120,17 @@ function createWindow(): void {
   })
   trustedSenders.add(win.webContents)
 
+  // Tell the renderer about OS full-screen so it can reclaim the space reserved
+  // for the macOS traffic lights (which are hidden in full screen). The initial
+  // send is on did-finish-load — the renderer subscribes synchronously at script
+  // load, before that fires, so a window restored into full screen is covered.
+  const sendFullScreen = (): void => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WindowFullScreen, win.isFullScreen())
+  }
+  win.on('enter-full-screen', sendFullScreen)
+  win.on('leave-full-screen', sendFullScreen)
+  win.webContents.on('did-finish-load', sendFullScreen)
+
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (!app.isPackaged && devUrl) {
     void win.loadURL(devUrl)

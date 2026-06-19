@@ -119,5 +119,9 @@ export const IPC = {
   // invoke: () => ActivityEntry[]
   ActivityList: 'activity:list',
   // invoke: () => void
-  ActivityClear: 'activity:clear'
+  ActivityClear: 'activity:clear',
+
+  // event: (isFullScreen: boolean) — pushed on OS full-screen enter/leave and
+  // once on load, so the chrome can reclaim the macOS traffic-light padding.
+  WindowFullScreen: 'window:fullScreen'
 } as const

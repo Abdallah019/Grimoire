@@ -8,6 +8,13 @@ if (window.api.platform === 'darwin') {
   document.body.classList.add('platform-darwin')
 }
 
+// Track OS full screen so the topbar can drop the macOS traffic-light padding
+// when those buttons are hidden. Subscribed here (at script load) so the
+// listener exists before main's initial did-finish-load push arrives.
+window.api.window.onFullScreenChange((isFullScreen) => {
+  document.body.classList.toggle('is-fullscreen', isFullScreen)
+})
+
 /** One unexpected render error must not white-screen the whole terminal. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }

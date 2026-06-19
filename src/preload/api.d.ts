@@ -139,6 +139,10 @@ export interface RendererApi {
     /** Returns the Electron app version string (e.g. "0.3.0"). */
     getVersion(): Promise<string>
   }
+  window: {
+    /** Subscribe to OS full-screen enter/leave (fires once on load). Returns unsubscribe. */
+    onFullScreenChange(listener: (isFullScreen: boolean) => void): () => void
+  }
 }
 
 declare global {

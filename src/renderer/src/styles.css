@@ -69,6 +69,13 @@ body {
   padding-left: 74px;
 }
 
+/* In full screen the traffic lights are hidden, so reclaim their reserved space
+   and let the topbar (☰, tabs, …) start at the left edge instead of being
+   pushed right by an empty gap. */
+.platform-darwin.is-fullscreen .topbar {
+  padding-left: 8px;
+}
+
 /* Interactive controls inside the drag region must opt out — otherwise
    clicks on them are swallowed by the window-drag handler. */
 .topbar .icon-button,

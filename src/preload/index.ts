@@ -103,6 +103,9 @@ const api: RendererApi = {
   app: {
     uninstall: () => ipcRenderer.invoke(IPC.AppUninstall),
     getVersion: () => ipcRenderer.invoke(IPC.AppVersion)
+  },
+  window: {
+    onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener)
   }
 }
 
