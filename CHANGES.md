@@ -1,29 +1,59 @@
-# Grimoire — `feature/all-gaps` branch
+# Changelog
 
-This branch implements the gaps surfaced by the product gap-analysis (45 of the 46
-findings — clickable URLs was deliberately excluded to keep the app strictly
-offline). Everything here is **local-only**: zero network calls at runtime, no
-telemetry, no auto-update (ADR 0003). Snippet/runbook text is always *typed* into
-the terminal, never auto-executed, and multi-line text goes through the paste
-guard (ADR 0002).
+Every notable change to Grimoire, **newest version first**. Each version (matching
+`package.json`) groups its changes by type — **Added**, **Changed**, **Fixed**,
+**Removed** (use whichever apply). Kept by hand in the same commit that bumps the
+version; no changelog tooling or dependency (ADR 0003).
 
-**Status:** on branch `feature/all-gaps`, not merged to `main`. Test it, and if
-you're happy, ask me to merge.
+## 0.7.0 — 2026-06-19
 
-## How to try it
+### Added
+- **Nested folders** in the library sidebar — a folder can now hold other folders.
+  Each folder row has a ＋ button to create a subfolder inside it, and folder counts
+  include everything nested. (A folder is a `/`-separated path under the hood, so all
+  existing folders keep working with no migration.)
 
-```
-npm run dev          # run from this branch
-```
+### Changed
+- The multi-line **paste guard** now confirms on **Enter** (the Paste button is
+  focused): pressing Enter pastes the block into the terminal; you then press Enter to
+  run it — consistent with everything else.
 
-The headline things to look at: the ⚙ Settings panel (now has Language, scrollback,
-hotkey, copy-on-select, Library tools, Trash/Backups/Logs, Uninstall), the sidebar
-filter box + folders, the command palette (⌘/Ctrl+K), and creating a snippet/runbook
-with placeholders.
+### Removed
+- The **auto-run** setting and its "append Enter" logic. Snippets, runbook steps, and
+  single-line pastes are always *typed* into the terminal and you press Enter to run
+  them, restoring ADR 0002's unconditional rule.
+
+## 0.6.0 — 2026-06-19
+
+### Added
+- **Selective library export** — tick which folders/items to export and save just
+  those as one JSON bundle (Settings → Library).
+- **Customizable keyboard shortcuts** — rebind commands; the built-in defaults live in
+  the app and only your overrides are stored.
+
+## 0.5.0 — 2026-06-19
+
+### Added
+- Close split panes individually.
+- **Esc** closes open modals and dialogs.
+- Arrow-key navigation between tabs.
+
+## 0.4.0 and earlier
+
+The initial build — tabs, the snippet/runbook/connection library, the command palette,
+ssh connections, security (keychain-backed secrets), Arabic/RTL, session restore, and
+more — predates this changelog. See **Background** below for a by-area summary, and
+`git log` for the per-commit history.
 
 ---
 
-## What changed, by area
+## Background — the initial build
+
+Grimoire is **local-only**: zero network calls at runtime, no telemetry, no
+auto-update (ADR 0003). Snippet/runbook text is always *typed* into the terminal,
+never auto-executed, and multi-line text goes through the paste guard (ADR 0002). The
+sections below summarize the large initial feature batch (originally the
+`feature/all-gaps` branch) that landed before per-version changelogging began.
 
 ### Library safety (your data is hard to lose now)
 - **Automatic backups** — every save snapshots the previous version; restore from

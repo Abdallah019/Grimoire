@@ -28,7 +28,8 @@ using semver `X.Y.Z`:
   (`Grimoire-X.Y.Z.dmg`, `Grimoire Setup X.Y.Z.exe`) — update those to match so the
   docs stay correct. `package.json` is the source of truth (the app reads it via
   `app:version`).
-- Bump as part of the **same commit** as the change, not a separate one.
+- Bump as part of the **same commit** as the change, not a separate one — and in
+  that same commit, **log the change in `CHANGES.md`** under the new version (rule 8).
 - **Docs/process files are exempt** — a change touching *only* Markdown/docs
   (`README.md`, `CONTEXT.md`, `CLAUDE.md`, `docs/adr/`, `CHANGES.md`, `TODO.md`)
   does **not** bump the version, and skips the typecheck/build verify in rule 3.
@@ -102,3 +103,29 @@ real installers (`.dmg` / `.exe` / AppImage).
 
 When a change affects them, update: **README.md** (architecture / install),
 **CONTEXT.md** (vocabulary), and the relevant **ADR** if a binding decision changes.
+
+## 8. Log every change in CHANGES.md
+
+`CHANGES.md` is the human-readable changelog — one section per version, **newest
+first**, so anyone can see what each version did. It is a plain Markdown file kept by
+hand: **no changelog package or tooling** (that would add a dependency, against
+ADR 0003).
+
+Whenever you bump the version (rule 1), add the change to `CHANGES.md` **in the same
+commit**:
+
+- If the version section doesn't exist yet, create it: `## X.Y.Z — YYYY-MM-DD`
+  (newest at the top, right under the intro).
+- Put each change under a **type** heading — use whichever apply:
+  | Heading | For |
+  |---|---|
+  | `### Added` | a new feature, dialog, setting, IPC channel |
+  | `### Changed` | a change to existing behavior or UI |
+  | `### Fixed` | a bug fix |
+  | `### Removed` | a removed feature/setting |
+  Other headings are fine when they fit better (e.g. `### Security`).
+- Write entries for a **user**, not a code diff — say what changed and why it matters,
+  not which files moved. Keep them short.
+- Match the bump: a `patch` is usually one `### Fixed`/`### Changed` line; a `minor`
+  usually has `### Added`. Docs-only changes (which don't bump the version) don't need
+  an entry.
