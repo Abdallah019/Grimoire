@@ -34,6 +34,9 @@ export const IPC = {
   LibraryExportItem: 'library:exportItem',
   // invoke: (kind: LibraryKind, folder: string) => 'saved' | 'canceled'  (export all items in a folder)
   LibraryExportFolder: 'library:exportFolder',
+  // invoke: (ids: { snippets: string[]; runbooks: string[]; connections: string[] }) => 'saved' | 'canceled' | 'empty'
+  //   (export a chosen set of items, by id, as one bundle file)
+  LibraryExportSelection: 'library:exportSelection',
   // invoke: () => number  (open-file dialog; accepts bundles or single-item files)
   LibraryImport: 'library:import',
   // invoke: () => string  (absolute path of the library folder)

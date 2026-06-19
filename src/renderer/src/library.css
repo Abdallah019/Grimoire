@@ -25,6 +25,15 @@
   box-shadow: 0 16px 48px rgb(0 0 0 / 60%);
 }
 
+/* The settings window is resizable (drag the bottom-right corner); min/max keep
+   it usable and on-screen. Its size is remembered between opens. */
+.settings-modal {
+  overflow: auto;
+  resize: both;
+  min-width: 380px;
+  min-height: 320px;
+}
+
 .new-tab-dialog {
   width: 420px;
 }
@@ -1004,4 +1013,36 @@
   font-family: SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* Editable shortcuts: a clickable key cap that captures the next combo. */
+.shortcut-edit-cell {
+  width: 42%;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.kbd-button {
+  min-width: 64px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.kbd-button:hover { border-color: var(--accent); }
+
+.kbd-button.capturing {
+  border-color: var(--accent);
+  color: var(--accent);
+  border-style: dashed;
 }

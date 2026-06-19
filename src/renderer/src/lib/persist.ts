@@ -118,3 +118,28 @@ export const loadExtraFolders = (): ExtraFolders => {
 }
 
 export const saveExtraFolders = (m: ExtraFolders): void => write(EXTRA_FOLDERS_KEY, m)
+
+// ---- Resizable panels (sidebar width, settings modal size) ----
+// Sizes are remembered per-machine and clamped to sane bounds so a stored value
+// can never leave a panel unusably small or push the terminal off-screen.
+
+export const SIDEBAR_MIN = 180
+export const SIDEBAR_MAX = 640
+const SIDEBAR_WIDTH_KEY = 'grimoire.sidebarWidth'
+
+export const loadSidebarWidth = (): number => {
+  const w = read<number>(SIDEBAR_WIDTH_KEY)
+  if (typeof w !== 'number' || !Number.isFinite(w)) return 260
+  return Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w))
+}
+export const saveSidebarWidth = (w: number): void => write(SIDEBAR_WIDTH_KEY, w)
+
+export interface PanelSize { w: number; h: number }
+const SETTINGS_SIZE_KEY = 'grimoire.settingsSize'
+
+export const loadSettingsSize = (): PanelSize | null => {
+  const s = read<PanelSize>(SETTINGS_SIZE_KEY)
+  if (!s || typeof s.w !== 'number' || typeof s.h !== 'number') return null
+  return s
+}
+export const saveSettingsSize = (size: PanelSize): void => write(SETTINGS_SIZE_KEY, size)

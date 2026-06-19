@@ -29,6 +29,14 @@ export interface CommandPaletteProps {
 export interface LibrarySidebarProps {
   actions: TerminalActions
   onStartRunbook(runbook: Runbook): void
+  /**
+   * A request from the app shell (a keyboard shortcut) to open a blank editor
+   * for a given kind. The nonce changes on every press so repeated requests for
+   * the same kind still fire.
+   */
+  newItemRequest?: { kind: 'snippet' | 'runbook' | 'connection'; nonce: number }
+  /** Called once the request above has been acted on, so the shell can clear it. */
+  onNewItemConsumed?(): void
 }
 
 export interface RunbookPanelProps {

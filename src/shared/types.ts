@@ -147,6 +147,12 @@ export interface AppSettings {
   autoRun: boolean
   /** UI language; 'ar' switches the interface to Arabic + RTL (gap 42). */
   language: 'en' | 'ar'
+  /**
+   * User-customized keyboard shortcuts: command id → canonical binding string
+   * (e.g. "Mod+Shift+s"). Only overrides are stored; any command absent here
+   * uses its built-in default (see renderer lib/keybindings.ts).
+   */
+  keybindings: Record<string, string>
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -159,7 +165,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rightClickPaste: false,
   restoreTabsOnLaunch: true,
   autoRun: false,
-  language: 'en'
+  language: 'en',
+  keybindings: {}
 }
 
 export interface PtyCreateOptions {

@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.5.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.5.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.6.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.6.0.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,10 +48,10 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.5.0.exe`.
+  `dist\Grimoire Setup 0.6.0.exe`.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.5.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.6.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -117,7 +117,19 @@ skipped on load, never deleted.
 | ⌘/Ctrl + D | Split pane |
 | ⌘/Ctrl + B | Toggle library sidebar |
 | ⌘/Ctrl + F | Find in scrollback |
+| ⌘/Ctrl + ⇧ + S / R / C | New snippet / runbook / connection |
 | ⌘/Ctrl + / | Show the keyboard-shortcuts reference |
 
-Drag a tab to reorder it. The full list (with mouse gestures) lives behind the
-⌨ button in the top bar.
+These are defaults — **every shortcut above is rebindable** in **Settings →
+Keyboard shortcuts** (tab navigation by number and arrow keys is fixed).
+Overrides are stored per-machine in settings. Drag a tab to reorder it; the full
+list (with mouse gestures) lives behind the ⌨ button in the top bar. Any dialog
+closes with **Esc**.
+
+Export is in **Settings → Library**: *Export all*, or *Export folders…* to tick
+specific folders (or *Select all*) and bundle just those into one JSON file.
+*Import* and *Import from `~/.ssh/config`* live there too.
+
+Drag the **sidebar's right edge** to widen it, and the **Settings window's
+bottom-right corner** to resize it — both are clamped to sane min/max and
+remember their size per machine.

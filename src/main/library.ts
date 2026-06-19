@@ -737,6 +737,53 @@ export async function exportFolder(
   return 'saved'
 }
 
+/**
+ * Export a chosen set of items (by id, per kind) as one bundle file — the
+ * Settings export picker passes whichever folders the user ticked, resolved to
+ * ids. Only the placeholder values belonging to the exported items travel along.
+ * Returns 'empty' when nothing was selected, so the renderer can stay silent.
+ */
+export async function exportSelection(
+  win: BrowserWindow | null,
+  ids: { snippets: string[]; runbooks: string[]; connections: string[] }
+): Promise<'saved' | 'canceled' | 'empty'> {
+  const want = {
+    snippets: new Set(ids.snippets ?? []),
+    runbooks: new Set(ids.runbooks ?? []),
+    connections: new Set(ids.connections ?? [])
+  }
+  const snippets = (await list('snippets')).filter((i) => want.snippets.has(i.id))
+  const runbooks = (await list('runbooks')).filter((i) => want.runbooks.has(i.id))
+  const connections = (await list('connections')).filter((i) => want.connections.has(i.id))
+  if (snippets.length + runbooks.length + connections.length === 0) return 'empty'
+
+  // Carry only the values of the exported items (secrets stay in the keychain).
+  const keep = new Set([...snippets, ...runbooks, ...connections].map((i) => i.id))
+  const allValues = await values.getAll()
+  const selectedValues: Record<string, ItemValues> = {}
+  for (const [id, v] of Object.entries(allValues)) if (keep.has(id)) selectedValues[id] = v
+
+  const bundle = {
+    schemaVersion: SCHEMA_VERSION,
+    appVersion: _appVersion,
+    snippets,
+    runbooks,
+    connections,
+    values: selectedValues
+  }
+  const options = {
+    defaultPath: 'grimoire-library.json',
+    filters: [{ name: 'JSON', extensions: ['json'] }]
+  }
+  const result = win
+    ? await dialog.showSaveDialog(win, options)
+    : await dialog.showSaveDialog(options)
+  if (result.canceled || !result.filePath) return 'canceled'
+  lastOwnWriteAt = Date.now()
+  await atomicWrite(result.filePath, JSON.stringify(bundle, null, 2) + '\n')
+  return 'saved'
+}
+
 // ---- Import (merge-aware, gap 28) ----
 
 /**

@@ -53,6 +53,7 @@ const api: RendererApi = {
     exportAll: () => ipcRenderer.invoke(IPC.LibraryExportAll),
     exportItem: (kind, id) => ipcRenderer.invoke(IPC.LibraryExportItem, kind, id),
     exportFolder: (kind, folder) => ipcRenderer.invoke(IPC.LibraryExportFolder, kind, folder),
+    exportSelection: (ids) => ipcRenderer.invoke(IPC.LibraryExportSelection, ids),
     importItems: () => ipcRenderer.invoke(IPC.LibraryImport),
     getLocation: () => ipcRenderer.invoke(IPC.LibraryLocation),
     revealLocation: () => ipcRenderer.invoke(IPC.LibraryRevealLocation),

@@ -32,6 +32,18 @@ function sanitize(patch: Partial<AppSettings>): Partial<AppSettings> {
   if (typeof patch.restoreTabsOnLaunch === 'boolean') out.restoreTabsOnLaunch = patch.restoreTabsOnLaunch
   if (typeof patch.autoRun === 'boolean') out.autoRun = patch.autoRun
   if (patch.language === 'en' || patch.language === 'ar') out.language = patch.language
+  if (patch.keybindings && typeof patch.keybindings === 'object') {
+    // Keep only string→string entries (command id → canonical binding); the
+    // renderer is the source of truth for which ids and combos are valid, so we
+    // just guard the shape and a sane length here.
+    const kb: Record<string, string> = {}
+    for (const [id, binding] of Object.entries(patch.keybindings)) {
+      if (typeof id === 'string' && typeof binding === 'string' && binding.length <= 40) {
+        kb[id] = binding
+      }
+    }
+    out.keybindings = kb
+  }
   return out
 }
 

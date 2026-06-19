@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { THEMES } from '../../lib/themes'
+import { loadSettingsSize, saveSettingsSize } from '../../lib/persist'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
+import {
+  COMMANDS,
+  bindingFromEvent,
+  bindingToString,
+  effectiveBinding,
+  findConflict,
+  formatBinding
+} from '../../lib/keybindings'
+import type { CommandId } from '../../lib/keybindings'
 import type { BackupEntry, TrashEntry } from '../../../../preload/api'
-import type { ActivityEntry, RunLogEntry } from '../../../../shared/types'
+import type { ActivityEntry, LibraryKind, RunLogEntry } from '../../../../shared/types'
 import '../../library.css'
 
 export default function SettingsModal({ onClose }: { onClose(): void }): ReactElement {
@@ -28,6 +38,14 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const [backupEntries, setBackupEntries] = useState<BackupEntry[]>([])
   const [backupsLoading, setBackupsLoading] = useState(false)
 
+  // Export picker state — which folders to bundle (feature: selective export)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportSel, setExportSel] = useState<Set<string>>(new Set())
+
+  // Shortcut capture state: which command is currently listening for a new combo
+  const [capturingId, setCapturingId] = useState<CommandId | null>(null)
+  const [captureHint, setCaptureHint] = useState<string | null>(null)
+
   // Run-log panel state (gap 23)
   const [runlogOpen, setRunlogOpen] = useState(false)
   const [runlog, setRunlog] = useState<RunLogEntry[]>([])
@@ -46,9 +64,33 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
     setActivity(await window.api.activity.list())
   }
 
+  // The settings window remembers the size the user drags it to (clamped by the
+  // CSS min/max so it can't break the layout).
+  const modalRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
     void window.api.app.getVersion().then(setAppVersion)
+  }, [])
+
+  useEffect(() => {
+    const el = modalRef.current
+    if (!el) return undefined
+    const saved = loadSettingsSize()
+    if (saved) {
+      el.style.width = `${saved.w}px`
+      el.style.height = `${saved.h}px`
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const ro = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => saveSettingsSize({ w: el.offsetWidth, h: el.offsetHeight }), 300)
+    })
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      if (timer) clearTimeout(timer)
+    }
   }, [])
 
   // Escape closes the topmost layer: an open sub-panel first (so it doesn't
@@ -56,7 +98,10 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
-      if (trashOpen) setTrashOpen(false)
+      // While capturing a shortcut, Escape cancels the capture (handled there).
+      if (capturingId) return
+      if (exportOpen) setExportOpen(false)
+      else if (trashOpen) setTrashOpen(false)
       else if (backupsOpen) setBackupsOpen(false)
       else if (runlogOpen) setRunlogOpen(false)
       else if (activityOpen) setActivityOpen(false)
@@ -64,7 +109,43 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [trashOpen, backupsOpen, runlogOpen, activityOpen, onClose])
+  }, [exportOpen, trashOpen, backupsOpen, runlogOpen, activityOpen, capturingId, onClose])
+
+  // Shortcut capture: the next usable keydown becomes the binding for capturingId.
+  useEffect(() => {
+    if (!capturingId) return undefined
+    const onKey = (e: KeyboardEvent): void => {
+      // Wait for a real key — ignore lone modifier presses.
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (e.key === 'Escape') {
+        setCapturingId(null)
+        setCaptureHint(null)
+        return
+      }
+      const binding = bindingFromEvent(e)
+      if (!binding) {
+        setCaptureHint(t('shortcuts.needMod', 'Use ⌘/Ctrl with a key (Alt isn’t allowed).'))
+        return
+      }
+      const conflict = findConflict(settings.keybindings, binding, capturingId)
+      if (conflict) {
+        const name =
+          conflict === 'navigation'
+            ? t('shortcuts.navName', 'tab navigation')
+            : t(COMMANDS.find((c) => c.id === conflict)!.labelKey, COMMANDS.find((c) => c.id === conflict)!.label)
+        setCaptureHint(`${t('shortcuts.conflict', 'Already used by')} ${name}`)
+        return
+      }
+      update({ keybindings: { ...settings.keybindings, [capturingId]: bindingToString(binding) } })
+      setCapturingId(null)
+      setCaptureHint(null)
+    }
+    // Capture phase so it pre-empts every other window shortcut handler.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [capturingId, settings.keybindings, t, update])
 
   const flash = (message: string): void => {
     setStatus(message)
@@ -82,6 +163,78 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
       await lib.reload()
       flash(`Imported ${imported} ✓`)
     }
+  }
+
+  // Import SSH hosts from ~/.ssh/config as connections (moved here from the sidebar).
+  const importSshConfig = async (): Promise<void> => {
+    const n = await window.api.library.importSshConfig()
+    if (n > 0) {
+      await lib.reload()
+      flash(`Imported ${n} ✓`)
+    } else {
+      flash('No new hosts found')
+    }
+  }
+
+  // ---- Selective export (feature: pick folders / select all) ----
+  // Each "bucket" is one folder within a section, plus a loose "(No folder)"
+  // bucket per section, resolved to the item ids it would export.
+  interface Bucket { id: string; kind: LibraryKind; folder: string | null; label: string; ids: string[] }
+  const exportBuckets = useMemo<Bucket[]>(() => {
+    const out: Bucket[] = []
+    const sections: Array<{ kind: LibraryKind; items: Array<{ id: string; folder?: string }> }> = [
+      { kind: 'snippets', items: lib.snippets },
+      { kind: 'runbooks', items: lib.runbooks },
+      { kind: 'connections', items: lib.connections }
+    ]
+    for (const { kind, items } of sections) {
+      const byFolder = new Map<string, string[]>()
+      const loose: string[] = []
+      for (const it of items) {
+        if (it.folder) byFolder.set(it.folder, [...(byFolder.get(it.folder) ?? []), it.id])
+        else loose.push(it.id)
+      }
+      for (const folder of Array.from(byFolder.keys()).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+      )) {
+        out.push({ id: `${kind}::${folder}`, kind, folder, label: folder, ids: byFolder.get(folder)! })
+      }
+      if (loose.length) {
+        out.push({ id: `${kind}::`, kind, folder: null, label: t('export.noFolder', '(No folder)'), ids: loose })
+      }
+    }
+    return out
+  }, [lib.snippets, lib.runbooks, lib.connections, t])
+
+  const allSelected = exportBuckets.length > 0 && exportBuckets.every((b) => exportSel.has(b.id))
+  const toggleBucket = (id: string): void =>
+    setExportSel((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const toggleAll = (): void =>
+    setExportSel(allSelected ? new Set() : new Set(exportBuckets.map((b) => b.id)))
+  const openExport = (): void => {
+    setExportSel(new Set())
+    setExportOpen(true)
+  }
+  const runExport = async (): Promise<void> => {
+    const ids = { snippets: [] as string[], runbooks: [] as string[], connections: [] as string[] }
+    for (const b of exportBuckets) if (exportSel.has(b.id)) ids[b.kind].push(...b.ids)
+    const result = await window.api.library.exportSelection(ids)
+    if (result === 'saved') {
+      flash('Saved ✓')
+      setExportOpen(false)
+    }
+  }
+
+  // ---- Shortcut editing ----
+  const resetBinding = (id: CommandId): void => {
+    const next = { ...settings.keybindings }
+    delete next[id]
+    update({ keybindings: next })
   }
 
   // Change location (gap 30)
@@ -146,7 +299,7 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal settings-modal" ref={modalRef} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">{t('settings.title', 'Settings')}</span>
           <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onClose}>×</button>
@@ -293,6 +446,51 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
 
         <div className="settings-divider" />
 
+        <label className="field-label">{t('settings.shortcuts', 'Keyboard shortcuts')}</label>
+        <table className="shortcuts-table shortcuts-editor">
+          <tbody>
+            {COMMANDS.map((c) => {
+              const capturing = capturingId === c.id
+              const custom = !!settings.keybindings[c.id]
+              return (
+                <tr key={c.id}>
+                  <td className="shortcut-action">{t(c.labelKey, c.label)}</td>
+                  <td className="shortcut-edit-cell">
+                    <button
+                      type="button"
+                      className={`kbd-button${capturing ? ' capturing' : ''}`}
+                      title={t('btn.edit', 'Edit')}
+                      onClick={() => {
+                        setCaptureHint(null)
+                        setCapturingId(capturing ? null : c.id)
+                      }}
+                    >
+                      {capturing
+                        ? t('shortcuts.press', 'Press keys…')
+                        : formatBinding(effectiveBinding(settings.keybindings, c.id))}
+                    </button>
+                    {custom && !capturing && (
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        onClick={() => resetBinding(c.id)}
+                      >
+                        {t('btn.reset', 'Reset')}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {captureHint && <p className="form-error">{captureHint}</p>}
+        <p className="settings-hint">
+          {t('shortcuts.navNote', 'Tab navigation by number and arrow keys is fixed. Edit the rest here.')}
+        </p>
+
+        <div className="settings-divider" />
+
         <label className="field-label">Library</label>
         <div className="location-row">
           <span className="location-path" title={libraryPath}>{libraryPath}</span>
@@ -311,8 +509,14 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           <button className="btn-ghost" onClick={() => void exportAll()}>
             ⤒ Export all…
           </button>
+          <button className="btn-ghost" onClick={openExport}>
+            🗂 {t('settings.exportFolders', 'Export folders…')}
+          </button>
           <button className="btn-ghost" onClick={() => void importAll()}>
             ⤓ Import…
+          </button>
+          <button className="btn-ghost" onClick={() => void importSshConfig()}>
+            ⤓ {t('settings.importSsh', 'Import from ~/.ssh/config')}
           </button>
           <button className="btn-ghost" onClick={() => void changeLocation()}>
             📂 Change location…
@@ -520,6 +724,71 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
                 </button>
               )}
               <button className="btn-primary" onClick={() => setActivityOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---- Export picker: choose folders to bundle ---- */}
+      {exportOpen && (
+        <div className="modal-overlay" onClick={() => setExportOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <span className="modal-title">{t('export.title', 'Export library')}</span>
+              <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={() => setExportOpen(false)}>×</button>
+            </div>
+            {exportBuckets.length === 0 ? (
+              <p className="settings-hint">{t('export.empty', 'Nothing to export.')}</p>
+            ) : (
+              <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    ref={(el) => { if (el) el.indeterminate = !allSelected && exportSel.size > 0 }}
+                    onChange={toggleAll}
+                  />
+                  <span><strong>{t('export.selectAll', 'Select all')}</strong></span>
+                </label>
+                {(['snippets', 'runbooks', 'connections'] as LibraryKind[]).map((kind) => {
+                  const rows = exportBuckets.filter((b) => b.kind === kind)
+                  if (rows.length === 0) return null
+                  return (
+                    <div key={kind} style={{ marginTop: 8 }}>
+                      <label className="field-label" style={{ textTransform: 'capitalize' }}>
+                        {t(`sidebar.${kind}`, kind)}
+                      </label>
+                      {rows.map((b) => (
+                        <label key={b.id} className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={exportSel.has(b.id)}
+                            onChange={() => toggleBucket(b.id)}
+                          />
+                          <span dir="auto">
+                            {b.label}
+                            <span style={{ opacity: 0.5, fontSize: 11, marginLeft: 6 }}>· {b.ids.length}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            <p className="settings-hint">
+              Exports the chosen folders as one JSON bundle, with their last-used values.
+            </p>
+            <div className="form-actions">
+              {status && <span className="export-saved">{status}</span>}
+              <button className="btn-ghost" onClick={() => setExportOpen(false)}>{t('btn.cancel', 'Cancel')}</button>
+              <button
+                className="btn-primary"
+                disabled={exportSel.size === 0}
+                onClick={() => void runExport()}
+              >
+                {t('export.button', 'Export selected…')}
+              </button>
             </div>
           </div>
         </div>

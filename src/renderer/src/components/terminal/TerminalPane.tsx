@@ -7,7 +7,8 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import '../../library.css'
-import { APP_SHORTCUT_KEYS, isMod } from '../../lib/keys'
+import { isMod } from '../../lib/keys'
+import { commandMatches, isWindowShortcutEvent } from '../../lib/keybindings'
 import { themeById } from '../../lib/themes'
 import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
@@ -110,20 +111,20 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown' || !isMod(event)) return true
-      const key = event.key.toLowerCase()
-      if (key === 'f') {
+      const kb = settingsRef.current.keybindings
+      // Find / save are caught here (gap 5) before they reach the shell.
+      if (commandMatches(event, kb, 'find')) {
         event.preventDefault()
         setFindOpen(true)
         return false
       }
-      if (key === 's') {
-        // Save scrollback to a file (gap 5).
+      if (commandMatches(event, kb, 'saveScrollback')) {
         event.preventDefault()
         saveScrollback()
         return false
       }
       // App shortcuts bubble to the window handler instead of reaching the shell.
-      return !APP_SHORTCUT_KEYS.has(key)
+      return !isWindowShortcutEvent(event, kb)
     })
 
     const disposables = [

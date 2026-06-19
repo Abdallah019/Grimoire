@@ -4,6 +4,7 @@ import type { Connection, Runbook, Snippet } from '../../../../shared/types'
 import { extractPlaceholderKeys } from '../../../../shared/types'
 import type { LibrarySidebarProps } from '../../contracts'
 import { useLibrary } from '../../hooks/useLibrary'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
 import { matches } from '../../lib/search'
 import { loadExtraFolders, saveExtraFolders } from '../../lib/persist'
 import type { ExtraFolders } from '../../lib/persist'
@@ -48,7 +49,7 @@ function saveFolderCollapsed(state: Record<string, boolean>): void {
   }
 }
 
-export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySidebarProps): ReactElement {
+export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest, onNewItemConsumed }: LibrarySidebarProps): ReactElement {
   const lib = useLibrary()
   const { t } = useT()
   // Activate a clickable row from the keyboard (gap 44).
@@ -95,6 +96,25 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
   useEffect(() => {
     saveExtraFolders(extraFolders)
   }, [extraFolders])
+
+  // A keyboard shortcut (handled in App) can ask to open a blank editor; the
+  // nonce makes repeat presses for the same kind re-fire. Report back so the
+  // shell clears the request — otherwise reopening the sidebar would re-trigger.
+  useEffect(() => {
+    if (newItemRequest) {
+      setEditing({ kind: newItemRequest.kind })
+      onNewItemConsumed?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newItemRequest?.nonce])
+
+  // Escape closes whichever lightweight inline modal is open (the item editors
+  // and fill forms close themselves via useEscapeKey).
+  useEscapeKey(() => {
+    if (skippedOpen) setSkippedOpen(false)
+    else if (confirming) setConfirming(null)
+    else if (newFolderFor) { setNewFolderFor(null); setNewFolderName('') }
+  })
 
   const addFolder = (kind: keyof ExtraFolders, name: string): void => {
     const folder = name.trim()
@@ -158,11 +178,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
     if (!path) return
     const quoted = /\s/.test(path) ? `"${path}"` : path
     actions.typeIntoActiveTerminal(`scp ${quoted} ${connection.host}:~/`)
-  }
-
-  const importSshConfig = async (): Promise<void> => {
-    const n = await window.api.library.importSshConfig()
-    if (n > 0) await lib.reload()
   }
 
   const deleteItem = async (target: DeleteTarget): Promise<void> => {
@@ -279,7 +294,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             extraFolderNames={q ? [] : extraFolders.snippets}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
-            onExportFolder={(folder) => void window.api.library.exportFolder('snippets', folder)}
             onDeleteFolder={(folder) => removeFolder('snippets', folder)}
             renderItem={(s) => (
               <div key={s.id} className="library-item" role="button" tabIndex={0} onClick={() => pickSnippet(s)} onKeyDown={rowKey(() => pickSnippet(s))}>
@@ -323,7 +337,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             extraFolderNames={q ? [] : extraFolders.runbooks}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
-            onExportFolder={(folder) => void window.api.library.exportFolder('runbooks', folder)}
             onDeleteFolder={(folder) => removeFolder('runbooks', folder)}
             renderItem={(r) => (
               <div key={r.id} className="library-item" role="button" tabIndex={0} onClick={() => pickRunbook(r)} onKeyDown={rowKey(() => pickRunbook(r))}>
@@ -357,13 +370,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
         onToggle={() => toggle('connections')}
         onAdd={() => setEditing({ kind: 'connection' })}
         onNewFolder={() => { setNewFolderName(''); setNewFolderFor('connections') }}
-        extraActions={
-          <button
-            className="icon-button"
-            title="Import hosts from ~/.ssh/config"
-            onClick={() => void importSshConfig()}
-          >⤓</button>
-        }
       >
         {fConnections.length === 0 && (q || extraFolders.connections.length === 0) ? (
           <div className="section-empty">{q ? 'No matching connections.' : t('sidebar.emptyConnections', 'No connections — add one to save a server.')}</div>
@@ -374,7 +380,6 @@ export default function LibrarySidebar({ actions, onStartRunbook }: LibrarySideb
             extraFolderNames={q ? [] : extraFolders.connections}
             isFolderCollapsed={isFolderCollapsed}
             onToggleFolder={toggleFolder}
-            onExportFolder={(folder) => void window.api.library.exportFolder('connections', folder)}
             onDeleteFolder={(folder) => removeFolder('connections', folder)}
             renderItem={(c) => (
               <div key={c.id} className="library-item" role="button" tabIndex={0} onClick={() => pickConnection(c)} onKeyDown={rowKey(() => pickConnection(c))}>
@@ -603,7 +608,6 @@ interface GroupedItemsProps<T extends HasFolder> {
   extraFolderNames: string[]
   isFolderCollapsed(sectionKind: string, folderName: string): boolean
   onToggleFolder(sectionKind: string, folderName: string): void
-  onExportFolder(folder: string): void
   /** Remove an empty user-created folder. */
   onDeleteFolder(folder: string): void
   renderItem(item: T): ReactElement
@@ -615,7 +619,6 @@ function GroupedItems<T extends HasFolder>({
   extraFolderNames,
   isFolderCollapsed,
   onToggleFolder,
-  onExportFolder,
   onDeleteFolder,
   renderItem
 }: GroupedItemsProps<T>): ReactElement {
@@ -654,7 +657,8 @@ function GroupedItems<T extends HasFolder>({
         const isCollapsed = isFolderCollapsed(sectionKind, folderName)
         return (
           <div key={folderName} className="folder-group">
-            {/* Folder row + export sit on one line; export is next to the count (gap 43). */}
+            {/* Export lives in Settings now; only an empty folder shows an action
+                (remove it). */}
             <div className="folder-header">
               <button
                 className="folder-row"
@@ -665,19 +669,12 @@ function GroupedItems<T extends HasFolder>({
                 <span className="folder-name">{folderName}</span>
                 <span className="section-count">{folderItems.length}</span>
               </button>
-              {isEmpty ? (
-                // An empty folder has nothing to export — offer removal instead.
+              {isEmpty && (
                 <button
                   className="icon-button item-btn danger folder-export-btn"
                   title={`Delete empty folder "${folderName}"`}
                   onClick={(e) => { e.stopPropagation(); onDeleteFolder(folderName) }}
                 >🗑</button>
-              ) : (
-                <button
-                  className="icon-button item-btn folder-export-btn"
-                  title={`Export folder "${folderName}"`}
-                  onClick={(e) => { e.stopPropagation(); onExportFolder(folderName) }}
-                >⤒</button>
               )}
             </div>
             {!isCollapsed && (
@@ -704,7 +701,6 @@ function Section({
   onToggle,
   onAdd,
   onNewFolder,
-  extraActions,
   children
 }: {
   title: string
@@ -713,7 +709,6 @@ function Section({
   onToggle(): void
   onAdd(): void
   onNewFolder?(): void
-  extraActions?: React.ReactNode
   children: React.ReactNode
 }): ReactElement {
   return (
@@ -724,7 +719,6 @@ function Section({
           <span className="section-title">{title}</span>
           <span className="section-count">{count}</span>
         </button>
-        {extraActions}
         {onNewFolder && (
           <button className="icon-button" title="New folder" onClick={onNewFolder}>🗂</button>
         )}

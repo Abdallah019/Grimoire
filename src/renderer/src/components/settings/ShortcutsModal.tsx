@@ -1,12 +1,16 @@
-import { useEffect } from 'react'
 import type { ReactElement } from 'react'
 import { modLabel } from '../../lib/keys'
+import { COMMANDS, effectiveBinding, formatBinding } from '../../lib/keybindings'
+import { useSettings } from '../../hooks/useSettings'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
+import { useT } from '../../lib/i18n'
 import '../../library.css'
 
 /**
- * Reference of every keyboard shortcut and mouse gesture. `mod` is ⌘ on macOS
- * and Ctrl+ elsewhere; the labels are built from the same modLabel the handlers
- * use, so this list stays honest about the running platform.
+ * Reference of every keyboard shortcut and mouse gesture. The keyboard rows are
+ * built from the live keybindings so they always reflect what's actually bound
+ * (including any the user rebound in Settings). `mod` is ⌘ on macOS / Ctrl+
+ * elsewhere; tab-by-number and arrow navigation are fixed and listed separately.
  */
 const mod = modLabel
 
@@ -14,20 +18,6 @@ interface Shortcut {
   keys: string
   action: string
 }
-
-const KEYBOARD: Shortcut[] = [
-  { keys: `${mod}K`, action: 'Command palette (snippets, runbooks, connections)' },
-  { keys: `${mod}T`, action: 'New tab' },
-  { keys: `${mod}W`, action: 'Close tab (or the focused pane in a split)' },
-  { keys: `${mod}D`, action: 'Split pane' },
-  { keys: `${mod}B`, action: 'Toggle library sidebar' },
-  { keys: `${mod}F`, action: 'Find in scrollback' },
-  { keys: `${mod}S`, action: 'Save scrollback to a file' },
-  { keys: `${mod}1 – ${mod}9`, action: 'Jump to tab 1–9' },
-  { keys: `${mod}[  /  ${mod}]`, action: 'Previous / next tab' },
-  { keys: `${mod}←  /  ${mod}→`, action: 'Previous / next tab' },
-  { keys: `${mod}/`, action: 'Show this shortcuts list' }
-]
 
 const MOUSE: Shortcut[] = [
   { keys: 'Double-click a tab', action: 'Rename that tab' },
@@ -38,36 +28,47 @@ const MOUSE: Shortcut[] = [
 ]
 
 export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactElement {
-  // Escape closes the modal — matches the other dialogs and is faster than
-  // reaching for the × button.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const { settings } = useSettings()
+  const { t } = useT()
+  // Escape closes the modal — matches the other dialogs.
+  useEscapeKey(onClose)
+
+  const keyboard: Shortcut[] = COMMANDS.map((c) => ({
+    keys: formatBinding(effectiveBinding(settings.keybindings, c.id)),
+    action: t(c.labelKey, c.label)
+  }))
+  const navigation: Shortcut[] = [
+    { keys: `${mod}1 – ${mod}9`, action: t('shortcut.jumpTab', 'Jump to tab 1–9') },
+    { keys: `${mod}←  /  ${mod}→`, action: t('shortcut.prevNextTab', 'Previous / next tab') }
+  ]
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span className="modal-title">Keyboard shortcuts</span>
-          <button className="icon-button" aria-label="Close" onClick={onClose}>×</button>
+          <span className="modal-title">{t('shortcuts.title', 'Keyboard shortcuts')}</span>
+          <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onClose}>×</button>
         </div>
 
         <table className="shortcuts-table">
           <tbody>
-            {KEYBOARD.map((s) => (
-              <tr key={s.keys}>
+            {keyboard.map((s) => (
+              <tr key={s.action}>
+                <td className="shortcut-keys"><kbd>{s.keys}</kbd></td>
+                <td className="shortcut-action">{s.action}</td>
+              </tr>
+            ))}
+            {navigation.map((s) => (
+              <tr key={s.action}>
                 <td className="shortcut-keys"><kbd>{s.keys}</kbd></td>
                 <td className="shortcut-action">{s.action}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        <p className="settings-hint">{t('shortcuts.navNote', 'Tab navigation by number and arrow keys is fixed. Edit the rest in Settings.')}</p>
 
-        <label className="field-label" style={{ marginTop: 12 }}>Mouse</label>
+        <label className="field-label" style={{ marginTop: 12 }}>{t('shortcuts.mouse', 'Mouse')}</label>
         <table className="shortcuts-table">
           <tbody>
             {MOUSE.map((s) => (
@@ -80,7 +81,7 @@ export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactE
         </table>
 
         <div className="form-actions">
-          <button className="btn-primary" onClick={onClose}>Done</button>
+          <button className="btn-primary" onClick={onClose}>{t('btn.done', 'Done')}</button>
         </div>
       </div>
     </div>

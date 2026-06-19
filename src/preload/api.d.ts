@@ -74,6 +74,12 @@ export interface RendererApi {
     exportItem(kind: LibraryKind, id: string): Promise<'saved' | 'canceled'>
     /** Export all items in a folder to a user-chosen file. */
     exportFolder(kind: LibraryKind, folder: string): Promise<'saved' | 'canceled'>
+    /** Export a chosen set of items (by id, per kind) as one bundle file. */
+    exportSelection(ids: {
+      snippets: string[]
+      runbooks: string[]
+      connections: string[]
+    }): Promise<'saved' | 'canceled' | 'empty'>
     importItems(): Promise<number>
     getLocation(): Promise<string>
     revealLocation(): Promise<void>

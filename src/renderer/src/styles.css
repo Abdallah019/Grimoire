@@ -207,6 +207,21 @@ body {
   border-right: 1px solid var(--border);
 }
 
+/* Drag handle between the sidebar and the terminal area. */
+.sidebar-resizer {
+  flex: none;
+  width: 5px;
+  margin-left: -1px; /* sit over the sidebar's border so there's no double line */
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.12s;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer:active {
+  background: var(--accent);
+}
+
 .runbook-dock {
   width: 320px;
   flex: none;

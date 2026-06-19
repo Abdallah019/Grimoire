@@ -214,6 +214,12 @@ function registerIpc(): void {
       folder as string
     )
   )
+  handle(IPC.LibraryExportSelection, (event, ids) =>
+    library.exportSelection(
+      BrowserWindow.fromWebContents(event.sender),
+      ids as { snippets: string[]; runbooks: string[]; connections: string[] }
+    )
+  )
   handle(IPC.LibraryImport, (event) =>
     library.importItems(BrowserWindow.fromWebContents(event.sender))
   )

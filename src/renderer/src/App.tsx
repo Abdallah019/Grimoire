@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactElement } from 'react'
 import type { Runbook, TerminalActions } from './contracts'
 import CommandPalette from './components/library/CommandPalette'
 import LibrarySidebar from './components/library/LibrarySidebar'
@@ -11,7 +11,8 @@ import NewTabDialog from './components/terminal/NewTabDialog'
 import SplitLayout from './components/terminal/SplitLayout'
 import Tabs from './components/terminal/Tabs'
 import TerminalPane from './components/terminal/TerminalPane'
-import { APP_SHORTCUT_KEYS, isMod, modLabel } from './lib/keys'
+import { isMod, modLabel } from './lib/keys'
+import { matchWindowCommand } from './lib/keybindings'
 import { themeById } from './lib/themes'
 import {
   initialWorkspace,
@@ -21,12 +22,16 @@ import {
 } from './lib/workspace'
 import type { TabState } from './lib/workspace'
 import {
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
   clearRunbookProgress,
   clearWorkspaceSnapshot,
   loadActiveRunbookId,
+  loadSidebarWidth,
   loadWorkspaceSnapshot,
   restorePrefEnabled,
   saveActiveRunbookId,
+  saveSidebarWidth,
   saveWorkspaceSnapshot,
   setRestorePref
 } from './lib/persist'
@@ -68,9 +73,16 @@ export default function App(): ReactElement {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initWorkspace)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarWidth, setSidebarWidth] = useState<number>(loadSidebarWidth)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [newTabOpen, setNewTabOpen] = useState(false)
+  // A keyboard-shortcut request to open a blank library editor; the nonce makes
+  // repeat presses re-fire even for the same kind.
+  const [newItemReq, setNewItemReq] = useState<{
+    kind: 'snippet' | 'runbook' | 'connection'
+    nonce: number
+  } | null>(null)
   // A tab or split pane pending a close confirmation (× / middle-click / Mod+W);
   // null when none.
   const [closeReq, setCloseReq] = useState<CloseRequest | null>(null)
@@ -147,8 +159,45 @@ export default function App(): ReactElement {
   workspaceRef.current = workspace
   const paletteOpenRef = useRef(paletteOpen)
   paletteOpenRef.current = paletteOpen
+  // Read live keybindings inside the once-bound window handler.
+  const keybindingsRef = useRef(settings.keybindings)
+  keybindingsRef.current = settings.keybindings
+  const sidebarWidthRef = useRef(sidebarWidth)
+  sidebarWidthRef.current = sidebarWidth
 
   const refocusTerminal = useCallback(() => setFocusSignal((n) => n + 1), [])
+
+  // A library "new <kind>" shortcut: surface the sidebar (the editors live in
+  // it) and ask it to open a blank editor.
+  const requestNewItem = useCallback((kind: 'snippet' | 'runbook' | 'connection') => {
+    setSidebarOpen(true)
+    setNewItemReq((prev) => ({ kind, nonce: (prev?.nonce ?? 0) + 1 }))
+  }, [])
+
+  // Drag the sidebar's trailing edge to resize it, clamped so the terminal
+  // always keeps room. In RTL the sidebar is on the right, so dragging flips.
+  const startSidebarResize = useCallback((e: ReactMouseEvent): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = sidebarWidthRef.current
+    const rtl = document.documentElement.dir === 'rtl'
+    const maxW = Math.min(SIDEBAR_MAX, Math.round(window.innerWidth * 0.6))
+    const onMove = (ev: MouseEvent): void => {
+      const delta = ev.clientX - startX
+      setSidebarWidth(Math.max(SIDEBAR_MIN, Math.min(maxW, startWidth + (rtl ? -delta : delta))))
+    }
+    const onUp = (): void => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      saveSidebarWidth(sidebarWidthRef.current)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }, [])
 
   const actions = useMemo<TerminalActions>(
     () => ({
@@ -242,32 +291,18 @@ export default function App(): ReactElement {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.repeat || !isMod(event)) return
       const key = event.key.toLowerCase()
+      const navBlocked = paletteOpenRef.current || !!document.querySelector('.modal-overlay')
 
-      // Tab switching: Mod+1..9 — check this before APP_SHORTCUT_KEYS gating
-      // because digits are only meaningful as tab selectors, not general shortcuts.
-      if (/^[1-9]$/.test(key)) {
+      // Fixed tab navigation (not rebindable): Mod+1..9 jumps by index, and the
+      // arrow keys walk prev/next — flipped in RTL since the visual order mirrors.
+      if (/^[1-9]$/.test(key) && !event.shiftKey) {
         event.preventDefault()
-        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
-          const idx = Number(key) - 1
-          dispatch({ type: 'select-tab-by-index', index: idx })
-        }
+        if (!navBlocked) dispatch({ type: 'select-tab-by-index', index: Number(key) - 1 })
         return
       }
-
-      // Mod+[ / Mod+] for prev/next tab
-      if (key === '[' || key === ']') {
-        event.preventDefault()
-        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
-          dispatch({ type: key === '[' ? 'select-prev-tab' : 'select-next-tab' })
-        }
-        return
-      }
-
-      // Mod+← / Mod+→ for prev/next tab. In RTL the visual order is mirrored,
-      // so the left arrow walks toward the next tab — flip on document dir.
       if (key === 'arrowleft' || key === 'arrowright') {
         event.preventDefault()
-        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
+        if (!navBlocked) {
           const rtl = document.documentElement.dir === 'rtl'
           const goPrev = (key === 'arrowleft') !== rtl
           dispatch({ type: goPrev ? 'select-prev-tab' : 'select-next-tab' })
@@ -275,16 +310,18 @@ export default function App(): ReactElement {
         return
       }
 
-      if (!APP_SHORTCUT_KEYS.has(key)) return
+      // Everything else is a rebindable command (lib/keybindings.ts).
+      const command = matchWindowCommand(event, keybindingsRef.current)
+      if (!command) return
       event.preventDefault()
-      // With a dialog open, tab/sidebar shortcuts must not fire underneath it
-      // (Cmd+W in a form would silently kill the active tab's shell). The
-      // palette is exempt for 'k' so mod+K still toggles it closed — unless a
-      // form (.modal) is layered on top of it, which Cmd+K must not unmount.
+      // With a dialog open, shell shortcuts must not fire underneath it (Cmd+W
+      // in a form would silently kill the active tab). The palette is exempt for
+      // its own toggle so it still closes — unless a form (.modal) is layered on
+      // top of it, which must not be unmounted out from under the user.
       if (!paletteOpenRef.current && document.querySelector('.modal-overlay')) return
-      if (paletteOpenRef.current && (key !== 'k' || document.querySelector('.modal'))) return
-      switch (key) {
-        case 'k':
+      if (paletteOpenRef.current && (command !== 'palette' || document.querySelector('.modal'))) return
+      switch (command) {
+        case 'palette':
           if (paletteOpenRef.current) {
             setPaletteOpen(false)
             setFocusSignal((n) => n + 1)
@@ -292,33 +329,48 @@ export default function App(): ReactElement {
             setPaletteOpen(true)
           }
           break
-        case 't':
+        case 'newTab':
           setNewTabOpen(true)
           break
-        case 'w': {
+        case 'closeTab': {
           const ws = workspaceRef.current
           const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
           if (!tab) break
-          // In a split, Mod+W closes just the focused pane; with a single pane
-          // there's no difference, so it closes the whole tab.
+          // In a split, close just the focused pane; with a single pane there's
+          // no difference, so it closes the whole tab.
           if (tab.sessions.length > 1) closePane(tab.id, tab.activeSession)
           else closeTab(tab.id)
           break
         }
-        case 'd':
+        case 'split':
           void getActiveCwd().then((cwd) => dispatch({ type: 'split-active-tab', cwd }))
           break
-        case 'b':
+        case 'toggleSidebar':
           setSidebarOpen((open) => !open)
           break
-        case '/':
+        case 'prevTab':
+          dispatch({ type: 'select-prev-tab' })
+          break
+        case 'nextTab':
+          dispatch({ type: 'select-next-tab' })
+          break
+        case 'shortcuts':
           setShortcutsOpen((open) => !open)
+          break
+        case 'newSnippet':
+          requestNewItem('snippet')
+          break
+        case 'newRunbook':
+          requestNewItem('runbook')
+          break
+        case 'newConnection':
+          requestNewItem('connection')
           break
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeTab, closePane, getActiveCwd])
+  }, [closeTab, closePane, getActiveCwd, requestNewItem])
 
   const closePalette = useCallback(() => {
     setPaletteOpen(false)
@@ -400,9 +452,23 @@ export default function App(): ReactElement {
       </header>
       <div className="app-body">
         {sidebarOpen && (
-          <aside className="sidebar">
-            <LibrarySidebar actions={actions} onStartRunbook={startRunbook} />
-          </aside>
+          <>
+            <aside className="sidebar" style={{ width: sidebarWidth }}>
+              <LibrarySidebar
+                actions={actions}
+                onStartRunbook={startRunbook}
+                newItemRequest={newItemReq ?? undefined}
+                onNewItemConsumed={() => setNewItemReq(null)}
+              />
+            </aside>
+            <div
+              className="sidebar-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('sidebar.resize', 'Resize sidebar')}
+              onMouseDown={startSidebarResize}
+            />
+          </>
         )}
         <main className="terminal-area">
           {tabs.length === 0 && (

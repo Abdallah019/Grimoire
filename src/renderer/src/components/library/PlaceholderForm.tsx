@@ -3,6 +3,7 @@ import type { FormEvent, ReactElement } from 'react'
 import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
 import type { Placeholder } from '../../../../shared/types'
 import type { TerminalActions } from '../../contracts'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
 import '../../library.css'
 
 interface PlaceholderFormProps {
@@ -63,6 +64,9 @@ export default function PlaceholderForm({
   const [copied, setCopied] = useState(false)
   const firstInputRef = useRef<HTMLInputElement>(null)
   const typedRef = useRef(false)
+
+  // Escape backs out of the fill form, like every other dialog.
+  useEscapeKey(onClose)
 
   // Persist entered values: secret ones go to the OS keychain, the rest to the
   // plain values store (so secrets never land in plain files — gap 36).

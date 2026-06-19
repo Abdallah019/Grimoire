@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
 import type { Connection, Placeholder, Runbook, RunbookStep, Snippet } from '../../../../shared/types'
 import { CONNECTION_COLORS, extractPlaceholderKeys } from '../../../../shared/types'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
 import '../../library.css'
 
 /** Per-key annotation state while editing (options held as a raw CSV string). */
@@ -480,6 +481,8 @@ interface ItemEditorModalProps {
 }
 
 export function ItemEditorModal({ children, onCancel }: ItemEditorModalProps): ReactElement {
+  // Escape cancels the editor — matches the other dialogs.
+  useEscapeKey(onCancel)
   return (
     <div className="modal-overlay" onClick={onCancel}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
