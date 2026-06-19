@@ -85,6 +85,11 @@ const AR: Record<string, string> = {
   'settings.exportFolders': 'تصدير المجلدات…',
   'settings.importSsh': 'استيراد من ~/.ssh/config',
   'settings.uninstall': 'إلغاء التثبيت',
+  // paste guard
+  'paste.title': 'سيُنفَّذ هذا الأمر تلقائيًا',
+  'paste.warning':
+    'يحتوي على {n} أسطر — يُنفَّذ كل سطر بمجرد كتابته، لأن كل سطر جديد يعمل كضغط Enter. راجعه أولًا.',
+  'paste.confirm': 'تنفيذ على أي حال',
   // folders
   'folder.newSub': 'مجلد فرعي جديد',
   'folder.new': 'مجلد جديد',

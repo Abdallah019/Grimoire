@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.11.0 — 2026-06-19
+
+### Added
+- Brought back the **multi-line confirmation** (removed in 0.10.0), reworded to be
+  clearer about why it appears: it now says **"This command will run automatically"**
+  and explains that each line runs the moment it's typed. The ⚠ dangerous flag still
+  applies on top for flagged items.
+
 ## 0.10.0 — 2026-06-19
 
 ### Removed

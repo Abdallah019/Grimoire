@@ -8,11 +8,12 @@ import type { Connection, Runbook } from '../../shared/types'
 export interface TerminalActions {
   /**
    * Type text into the focused terminal pane. No trailing newline is ever added —
-   * the user presses Enter themselves (ADR 0002). Multi-line text is typed as-is
-   * and runs line-by-line, just like a manual paste.
-   * 'typed' = delivered to the pty; 'none' = no terminal to receive the text.
+   * the user presses Enter themselves, and multi-line text goes through the
+   * paste-guard confirmation instead of running line-by-line (ADR 0002).
+   * 'typed' = delivered to the pty; 'guarded' = confirmation dialog opened,
+   * delivery pending; 'none' = no terminal to receive the text.
    */
-  typeIntoActiveTerminal(text: string): 'typed' | 'none'
+  typeIntoActiveTerminal(text: string): 'typed' | 'guarded' | 'none'
   /** Open a new tab whose pty runs the system `ssh` command for this connection. */
   openConnectionTab(connection: Connection): void
 }

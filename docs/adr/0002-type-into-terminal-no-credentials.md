@@ -28,3 +28,12 @@ snippet or runbook step marked dangerous shows the app's confirm dialog before i
 typed. Raw ⌘V clipboard pastes have no such flag and arrive immediately (standard
 terminal behavior — they still get the shell's bracketed-paste handling where
 supported). The app still never auto-appends a newline and stores no credentials.
+
+## Amendment (0.11.0): multi-line guard restored, reworded
+
+The 0.10.0 removal above was reversed in 0.11.0 — multi-line text again shows a
+confirmation before it reaches the terminal, because the auto-run risk it warns about
+is real. The wording changed to be direct about *why*: instead of "Paste N lines?", the
+dialog now says **"This command will run automatically"** and explains that each line
+runs the moment it's typed. The ⚠ dangerous flag still applies on top for flagged
+items. The app still never auto-appends a trailing newline and stores no credentials.
