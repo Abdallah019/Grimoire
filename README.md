@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.11.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.11.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.11.1.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.11.1.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,10 +48,10 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.11.0.exe`.
+  `dist\Grimoire Setup 0.11.1.exe`.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.11.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.11.1.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 

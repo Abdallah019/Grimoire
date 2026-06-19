@@ -444,15 +444,15 @@ function PasteGuard({
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="modal-title">
-            {t('paste.title', 'This command will run automatically')}
+            {t('paste.title', 'This will run automatically')}
           </span>
           <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onCancel}>×</button>
         </div>
         <p className="paste-warning">
-          {t(
-            'paste.warning',
-            'It has {n} lines — each one runs the moment it’s typed, because every newline acts like pressing Enter. Review it first.'
-          ).replace('{n}', String(lineCount))}
+          {t('paste.warning', 'It has {n} lines, so it runs as soon as it’s typed. Check it first.').replace(
+            '{n}',
+            String(lineCount)
+          )}
         </p>
         <pre className="command-preview paste-preview">{preview}</pre>
         <div className="form-actions">

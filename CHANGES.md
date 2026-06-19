@@ -5,6 +5,12 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.11.1 — 2026-06-19
+
+### Changed
+- Shortened the multi-line warning to plain, simple wording: **"This will run
+  automatically — It has N lines, so it runs as soon as it's typed. Check it first."**
+
 ## 0.11.0 — 2026-06-19
 
 ### Added
