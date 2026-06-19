@@ -15,9 +15,15 @@ using semver `X.Y.Z`:
 |---|---|---|
 | Small — fix, copy tweak, minor UI | **patch** | `0.4.0` → `0.4.1` |
 | Notable — new feature, dialog, IPC channel, behavior | **minor** | `0.4.x` → `0.5.0` |
-| Breaking change or big milestone | **major** | `0.x` → `1.0.0` |
+| Breaking change while pre-1.0 | **minor** | `0.6.x` → `0.7.0` |
 
 - When in doubt between two levels, pick the **higher** one.
+- **Stay in `0.x` until the user says otherwise.** The app is in pre-release
+  development: the minor number is just an integer and keeps counting
+  (`0.9 → 0.10 → 0.11 → …`), it never rolls over into `1.0`. Bumping to
+  **`1.0.0` is a deliberate, user-initiated decision** marking the first public
+  release — never bump the major automatically, even for a big feature or a
+  breaking change. When unsure near the boundary, bump the **minor** and ask.
 - The version also appears in **README.md** install filenames
   (`Grimoire-X.Y.Z.dmg`, `Grimoire Setup X.Y.Z.exe`) — update those to match so the
   docs stay correct. `package.json` is the source of truth (the app reads it via
