@@ -34,6 +34,8 @@ const AR: Record<string, string> = {
   'btn.delete': 'حذف',
   'btn.done': 'تم',
   'btn.connect': 'اتصال',
+  // confirm close
+  'confirmClose.body': 'إغلاق هذا التبويب؟ سيؤدي هذا إلى إنهاء جلسته.',
   // palette
   'palette.search': 'ابحث في الأوامر والإجراءات والاتصالات…',
   // settings

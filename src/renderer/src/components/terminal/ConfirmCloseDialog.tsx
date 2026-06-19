@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
+import { useT } from '../../lib/i18n'
 import '../../library.css'
 
 interface ConfirmCloseDialogProps {
@@ -19,6 +20,7 @@ export default function ConfirmCloseDialog({
   onCancel,
   onConfirm
 }: ConfirmCloseDialogProps): ReactElement {
+  const { t } = useT()
   const confirmRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -34,12 +36,13 @@ export default function ConfirmCloseDialog({
       }}
     >
       <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-        <p>
-          Close <strong>{tabName}</strong>? This ends its shell session.
-        </p>
+        <p className="confirm-close-name"><strong>{tabName}</strong></p>
+        <p>{t('confirmClose.body', 'Close this tab? This ends its shell session.')}</p>
         <div className="form-actions">
-          <button className="btn-ghost" onClick={onCancel}>Cancel</button>
-          <button ref={confirmRef} className="btn-primary" onClick={onConfirm}>Close</button>
+          <button className="btn-ghost" onClick={onCancel}>{t('btn.cancel', 'Cancel')}</button>
+          <button ref={confirmRef} className="btn-primary" onClick={onConfirm}>
+            {t('btn.close', 'Close')}
+          </button>
         </div>
       </div>
     </div>

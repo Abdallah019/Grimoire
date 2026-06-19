@@ -39,6 +39,12 @@
   color: var(--fg);
 }
 
+/* Tab name above the close question — sits tight to the sentence below it. */
+.confirm-close-name {
+  margin-bottom: 6px !important;
+  word-break: break-word;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
