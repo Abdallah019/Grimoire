@@ -22,6 +22,16 @@ const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
 const trustedSenders = new WeakSet<WebContents>()
 
+// In development the installed Grimoire is usually already running. It holds the
+// single-instance lock (keyed on userData), so a dev launch would be refused the
+// lock and merely focus the installed window — never opening the dev build. Give
+// dev its own name + userData dir so it gets a distinct lock and runs as a
+// separate window, and so it never reads or writes your real library/state.
+if (!app.isPackaged) {
+  app.setName('Grimoire Dev')
+  app.setPath('userData', join(app.getPath('appData'), 'Grimoire Dev'))
+}
+
 /**
  * The app was renamed Terminal → Grimoire, which moves the userData path.
  * Carry the user's library and state across, once, before any store loads.
