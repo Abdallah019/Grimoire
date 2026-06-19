@@ -59,6 +59,11 @@ function tabColor(tab: TabState): string | undefined {
   return session?.color
 }
 
+/** A pending close awaiting confirmation: a whole tab, or one pane of a split. */
+type CloseRequest =
+  | { kind: 'tab'; tabId: string }
+  | { kind: 'pane'; tabId: string; sessionKey: string }
+
 export default function App(): ReactElement {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, initWorkspace)
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -66,8 +71,9 @@ export default function App(): ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [newTabOpen, setNewTabOpen] = useState(false)
-  // Tab pending a close confirmation (× / middle-click / Mod+W); null when none.
-  const [closingTabId, setClosingTabId] = useState<string | null>(null)
+  // A tab or split pane pending a close confirmation (× / middle-click / Mod+W);
+  // null when none.
+  const [closeReq, setCloseReq] = useState<CloseRequest | null>(null)
   // Login shells offered by the new-tab dialog; loaded once from main (default first).
   const [shells, setShells] = useState<string[]>([])
   const [activeRunbook, setActiveRunbook] = useState<Runbook | null>(null)
@@ -169,19 +175,33 @@ export default function App(): ReactElement {
     []
   )
 
-  // Actually tear down a tab: kill its ptys, then drop it from the workspace.
-  const performClose = useCallback((tabId: string) => {
-    const tab = workspaceRef.current.tabs.find((t) => t.id === tabId)
-    for (const session of tab?.sessions ?? []) {
-      if (session.id) window.api.pty.kill(session.id)
+  // Actually tear down what a confirmed close targets. A whole tab kills all its
+  // ptys and drops the tab; a single split pane kills just that pty and drops
+  // its session, keeping the sibling pane (session-exited removes the tab only
+  // when it was the last pane). The pane's unmount also reaps the pty, so the
+  // explicit kill is belt-and-suspenders.
+  const performClose = useCallback((req: CloseRequest) => {
+    const tab = workspaceRef.current.tabs.find((t) => t.id === req.tabId)
+    if (req.kind === 'tab') {
+      for (const session of tab?.sessions ?? []) {
+        if (session.id) window.api.pty.kill(session.id)
+      }
+      dispatch({ type: 'close-tab', tabId: req.tabId })
+    } else {
+      const session = tab?.sessions.find((s) => s.key === req.sessionKey)
+      if (session?.id) window.api.pty.kill(session.id)
+      dispatch({ type: 'session-exited', sessionKey: req.sessionKey })
     }
-    dispatch({ type: 'close-tab', tabId })
   }, [])
 
-  // Closing a tab is gated by a confirmation (Close is the default action) so a
-  // stray click or Mod+W can't silently end a shell. The actual teardown is in
+  // Closing is gated by a confirmation (Close is the default action) so a stray
+  // click or Mod+W can't silently end a shell. The actual teardown is in
   // performClose, run when the dialog is confirmed.
-  const closeTab = useCallback((tabId: string) => setClosingTabId(tabId), [])
+  const closeTab = useCallback((tabId: string) => setCloseReq({ kind: 'tab', tabId }), [])
+  const closePane = useCallback(
+    (tabId: string, sessionKey: string) => setCloseReq({ kind: 'pane', tabId, sessionKey }),
+    []
+  )
 
   /** Route a pane's live input to that pane's own pty. */
   const routeInput = useCallback((sessionKey: string, data: string) => {
@@ -243,6 +263,18 @@ export default function App(): ReactElement {
         return
       }
 
+      // Mod+← / Mod+→ for prev/next tab. In RTL the visual order is mirrored,
+      // so the left arrow walks toward the next tab — flip on document dir.
+      if (key === 'arrowleft' || key === 'arrowright') {
+        event.preventDefault()
+        if (!paletteOpenRef.current && !document.querySelector('.modal-overlay')) {
+          const rtl = document.documentElement.dir === 'rtl'
+          const goPrev = (key === 'arrowleft') !== rtl
+          dispatch({ type: goPrev ? 'select-prev-tab' : 'select-next-tab' })
+        }
+        return
+      }
+
       if (!APP_SHORTCUT_KEYS.has(key)) return
       event.preventDefault()
       // With a dialog open, tab/sidebar shortcuts must not fire underneath it
@@ -264,8 +296,13 @@ export default function App(): ReactElement {
           setNewTabOpen(true)
           break
         case 'w': {
-          const tabId = workspaceRef.current.activeTabId
-          if (tabId) closeTab(tabId)
+          const ws = workspaceRef.current
+          const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+          if (!tab) break
+          // In a split, Mod+W closes just the focused pane; with a single pane
+          // there's no difference, so it closes the whole tab.
+          if (tab.sessions.length > 1) closePane(tab.id, tab.activeSession)
+          else closeTab(tab.id)
           break
         }
         case 'd':
@@ -281,7 +318,7 @@ export default function App(): ReactElement {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeTab, getActiveCwd])
+  }, [closeTab, closePane, getActiveCwd])
 
   const closePalette = useCallback(() => {
     setPaletteOpen(false)
@@ -404,6 +441,8 @@ export default function App(): ReactElement {
                       else typersRef.current.delete(session.key)
                       bumpTypers((n) => n + 1)
                     }}
+                    showClose={tab.sessions.length > 1}
+                    onClose={() => closePane(tab.id, session.key)}
                   />
                 ))}
               </SplitLayout>
@@ -469,20 +508,25 @@ export default function App(): ReactElement {
           }}
         />
       )}
-      {closingTabId &&
+      {closeReq &&
         (() => {
-          const tab = tabs.find((t) => t.id === closingTabId)
+          const tab = tabs.find((t) => t.id === closeReq.tabId)
           if (!tab) return null
+          const name =
+            closeReq.kind === 'pane'
+              ? (tab.sessions.find((s) => s.key === closeReq.sessionKey)?.title ?? tabTitle(tab))
+              : tabTitle(tab)
           return (
             <ConfirmCloseDialog
-              tabName={tabTitle(tab)}
+              name={name}
+              kind={closeReq.kind}
               onCancel={() => {
-                setClosingTabId(null)
+                setCloseReq(null)
                 refocusTerminal()
               }}
               onConfirm={() => {
-                performClose(closingTabId)
-                setClosingTabId(null)
+                performClose(closeReq)
+                setCloseReq(null)
                 refocusTerminal()
               }}
             />

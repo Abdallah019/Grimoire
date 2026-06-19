@@ -264,6 +264,40 @@ body {
   height: 100%;
 }
 
+/* Per-pane close button (split only): pick which pane to close. Subtle until
+   the pane is hovered or focused, so it doesn't sit on top of shell output. */
+.pane-close {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 8px;
+  z-index: 5;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--fg);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.terminal-pane:hover .pane-close,
+.terminal-pane.focused .pane-close {
+  opacity: 0.55;
+}
+
+.pane-close:hover {
+  opacity: 1;
+  border-color: var(--accent);
+}
+
 /* ---- find bar ---- */
 
 .find-bar {

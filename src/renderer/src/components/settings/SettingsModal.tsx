@@ -51,6 +51,21 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
     void window.api.app.getVersion().then(setAppVersion)
   }, [])
 
+  // Escape closes the topmost layer: an open sub-panel first (so it doesn't
+  // tear down the whole modal underneath it), otherwise Settings itself.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      if (trashOpen) setTrashOpen(false)
+      else if (backupsOpen) setBackupsOpen(false)
+      else if (runlogOpen) setRunlogOpen(false)
+      else if (activityOpen) setActivityOpen(false)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [trashOpen, backupsOpen, runlogOpen, activityOpen, onClose])
+
   const flash = (message: string): void => {
     setStatus(message)
     setTimeout(() => setStatus(null), 2500)

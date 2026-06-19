@@ -11,6 +11,7 @@ import { APP_SHORTCUT_KEYS, isMod } from '../../lib/keys'
 import { themeById } from '../../lib/themes'
 import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
+import { useT } from '../../lib/i18n'
 
 /** Strip a shell prompt prefix so the captured text is just the command. */
 function stripPrompt(line: string): string {
@@ -40,11 +41,16 @@ interface TerminalPaneProps {
    * Called with null on teardown.
    */
   registerTyper(typer: ((text: string) => 'typed' | 'guarded') | null): void
+  /** True when this pane's tab is split — shows a per-pane close button. */
+  showClose?: boolean
+  /** Close just this pane (kept distinct from closing the whole tab). */
+  onClose?(): void
 }
 
 export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const { focused, focusSignal, onFocus } = props
   const { settings } = useSettings()
+  const { t } = useT()
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -356,6 +362,18 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       style={props.session.color ? { borderLeft: `2px solid ${props.session.color}` } : undefined}
     >
       <div ref={containerRef} className="terminal-host" />
+      {props.showClose && !findOpen && (
+        // Split only: pick which pane to close. The whole-tab × / Mod+W still
+        // close the entire tab; this closes just this one side of the split.
+        <button
+          className="pane-close"
+          aria-label={t('btn.close', 'Close')}
+          title={t('pane.close', 'Close this pane')}
+          onClick={props.onClose}
+        >
+          ×
+        </button>
+      )}
       {findOpen && (
         <div className="find-bar">
           <input
