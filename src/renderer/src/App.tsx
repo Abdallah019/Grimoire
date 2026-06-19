@@ -37,6 +37,7 @@ import {
 } from './lib/persist'
 import { useSettings } from './hooks/useSettings'
 import { useLibrary } from './hooks/useLibrary'
+import { useDialogArrowNav } from './hooks/useDialogArrowNav'
 import { useT } from './lib/i18n'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
@@ -100,7 +101,11 @@ export default function App(): ReactElement {
   const [, bumpTypers] = useState(0)
   const { settings } = useSettings()
   const lib = useLibrary()
-  const { t } = useT()
+  const { t, rtl } = useT()
+
+  // Arrow keys move between a dialog's option buttons; Enter activates the
+  // focused one. One global listener covers every dialog (see the hook).
+  useDialogArrowNav(rtl)
 
   // Language drives document direction (gap 42): Arabic switches to RTL.
   useEffect(() => {

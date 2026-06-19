@@ -543,7 +543,8 @@ export default function LibrarySidebar({ actions, onStartRunbook, newItemRequest
           <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
             <p>Delete this {confirming.kind}?</p>
             <div className="form-actions">
-              <button className="btn-ghost" onClick={() => setConfirming(null)}>Cancel</button>
+              {/* Cancel is focused by default — the safe choice for a delete. */}
+              <button autoFocus className="btn-ghost" onClick={() => setConfirming(null)}>Cancel</button>
               <button className="btn-danger" onClick={() => deleteItem(confirming)}>Delete</button>
             </div>
           </div>

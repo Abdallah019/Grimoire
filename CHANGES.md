@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.8.0 — 2026-06-19
+
+### Changed
+- **Dialogs are fully keyboard-drivable.** In any dialog with option buttons (e.g.
+  Cancel / Close, Cancel / Delete, the paste confirm), the **arrow keys** move
+  between the buttons and **Enter** activates the focused one. Confirm dialogs focus
+  their safe default on open, so you can decide without the mouse. (RTL mirrors the
+  left/right arrows.)
+
 ## 0.7.0 — 2026-06-19
 
 ### Added
