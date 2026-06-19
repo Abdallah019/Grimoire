@@ -37,6 +37,11 @@ const AR: Record<string, string> = {
   'btn.connect': 'اتصال',
   'btn.edit': 'تعديل',
   'btn.reset': 'إعادة تعيين',
+  'btn.ok': 'موافق',
+  // confirm dialogs
+  'confirm.typeTitle': 'كتابة هذا الأمر؟',
+  'confirm.type': 'كتابة',
+  'confirm.closeRunbookTitle': 'إغلاق هذا الإجراء؟',
   // keyboard shortcuts
   'shortcuts.title': 'اختصارات لوحة المفاتيح',
   'shortcuts.mouse': 'الفأرة',

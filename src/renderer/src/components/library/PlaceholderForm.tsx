@@ -4,6 +4,7 @@ import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
 import type { Placeholder } from '../../../../shared/types'
 import type { TerminalActions } from '../../contracts'
 import { useEscapeKey } from '../../hooks/useEscapeKey'
+import { appConfirm } from '../../lib/confirm'
 import '../../library.css'
 
 interface PlaceholderFormProps {
@@ -152,7 +153,16 @@ export default function PlaceholderForm({
       return
     }
     // Dangerous commands require an explicit confirmation before typing (gap 38).
-    if (dangerous && !window.confirm(`Type this command?\n\n${filled}`)) return
+    if (
+      dangerous &&
+      !(await appConfirm({
+        title: { key: 'confirm.typeTitle', fallback: 'Type this command?' },
+        detail: filled,
+        confirm: { key: 'confirm.type', fallback: 'Type' }
+      }))
+    ) {
+      return
+    }
     // ADR 0002: typed verbatim, NO trailing newline — the user presses Enter.
     const result = actions.typeIntoActiveTerminal(filled)
     if (result === 'none') {
@@ -265,13 +275,11 @@ export function runSnippet(
   actions: TerminalActions
 ): 'typed' | 'needs-form' {
   const keys = extractPlaceholderKeys(snippet.command)
-  if (keys.length === 0) {
-    // Dangerous commands confirm before typing (gap 38).
-    if (snippet.dangerous && !window.confirm(`Type this command?\n\n${snippet.command}`)) {
-      return 'typed'
-    }
-    // Usage counts only when text was actually delivered — not when the paste
-    // guard opened (cancellable) and not when no terminal existed.
+  if (keys.length > 0) return 'needs-form'
+
+  // Type the command and record the use — but only when text was actually
+  // delivered (not when the paste guard opened, or no terminal existed).
+  const deliver = (): void => {
     if (actions.typeIntoActiveTerminal(snippet.command) === 'typed') {
       void window.api.usage.record(snippet.id)
       void window.api.activity.record({
@@ -281,7 +289,20 @@ export function runSnippet(
         command: snippet.command
       })
     }
-    return 'typed'
   }
-  return 'needs-form'
+
+  // Dangerous commands confirm first (gap 38). The dialog is async, so this
+  // resolves later; the click is still handled here (there's no form to open).
+  if (snippet.dangerous) {
+    void appConfirm({
+      title: { key: 'confirm.typeTitle', fallback: 'Type this command?' },
+      detail: snippet.command,
+      confirm: { key: 'confirm.type', fallback: 'Type' }
+    }).then((ok) => {
+      if (ok) deliver()
+    })
+  } else {
+    deliver()
+  }
+  return 'typed'
 }

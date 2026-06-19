@@ -38,6 +38,7 @@ import {
 import { useSettings } from './hooks/useSettings'
 import { useLibrary } from './hooks/useLibrary'
 import { useDialogArrowNav } from './hooks/useDialogArrowNav'
+import { ConfirmHost } from './lib/confirm'
 import { useT } from './lib/i18n'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
@@ -604,6 +605,7 @@ export default function App(): ReactElement {
           )
         })()}
       {notice && <div className="toast">{notice}</div>}
+      <ConfirmHost />
     </div>
   )
 }

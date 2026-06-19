@@ -4,6 +4,7 @@ import type { RunbookPanelProps } from '../../contracts'
 import { extractPlaceholderKeys, fillCommand } from '../../../../shared/types'
 import type { ItemValues } from '../../../../shared/types'
 import { loadRunbookProgress, saveRunbookProgress } from '../../lib/persist'
+import { appConfirm } from '../../lib/confirm'
 import '../../library.css'
 
 type StepStatus = 'pending' | 'current' | 'done' | 'skipped'
@@ -139,18 +140,32 @@ export default function RunbookPanel({
   const typeStep = (idx: number): void => {
     const step = runbook.steps[idx]
     if (!step?.command || !filled) return
-    const cmd = fillCommand(step.command, filled)
-    // Dangerous steps confirm before typing (gap 38).
-    if (step.dangerous && !window.confirm(`Type this command?\n\n${cmd}`)) return
+    // Capture the (now-narrowed) template so the async closure keeps its type.
+    const command = step.command
+    const cmd = fillCommand(command, filled)
     // ADR 0002: type verbatim, NO newline — user presses Enter.
-    if (actions.typeIntoActiveTerminal(cmd) === 'typed') {
-      // Activity log records the TEMPLATE, never filled secrets (gap 37).
-      void window.api.activity.record({
-        at: Date.now(),
-        kind: 'runbook-step',
-        name: `${runbook.name} › ${step.title}`,
-        command: step.command
+    const deliver = (): void => {
+      if (actions.typeIntoActiveTerminal(cmd) === 'typed') {
+        // Activity log records the TEMPLATE, never filled secrets (gap 37).
+        void window.api.activity.record({
+          at: Date.now(),
+          kind: 'runbook-step',
+          name: `${runbook.name} › ${step.title}`,
+          command
+        })
+      }
+    }
+    // Dangerous steps confirm first (gap 38) — the dialog is async.
+    if (step.dangerous) {
+      void appConfirm({
+        title: { key: 'confirm.typeTitle', fallback: 'Type this command?' },
+        detail: cmd,
+        confirm: { key: 'confirm.type', fallback: 'Type' }
+      }).then((ok) => {
+        if (ok) deliver()
       })
+    } else {
+      deliver()
     }
   }
 
@@ -190,9 +205,13 @@ export default function RunbookPanel({
       onClose()
       return
     }
-    if (window.confirm(`Close runbook "${runbook.name}"? You're on step ${settledCount + 1} of ${total}.`)) {
-      onClose()
-    }
+    void appConfirm({
+      title: { key: 'confirm.closeRunbookTitle', fallback: 'Close this runbook?' },
+      detail: `${runbook.name} (${settledCount + 1}/${total})`,
+      confirm: { key: 'btn.close', fallback: 'Close' }
+    }).then((ok) => {
+      if (ok) onClose()
+    })
   }
 
   // ---- Fill-once form ----
