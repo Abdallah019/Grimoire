@@ -1,0 +1,98 @@
+# How Claude should work on Grimoire
+
+Rules for the AI assistant working in this repo. Read alongside
+[README.md](README.md) (architecture), [CONTEXT.md](CONTEXT.md) (vocabulary), and
+[docs/adr/](docs/adr/) (binding decisions — never violate these).
+
+---
+
+## 1. Always bump the version
+
+Every change **to the app** (code or behavior) bumps `version` in `package.json`,
+using semver `X.Y.Z`:
+
+| Change | Bump | Example |
+|---|---|---|
+| Small — fix, copy tweak, minor UI | **patch** | `0.4.0` → `0.4.1` |
+| Notable — new feature, dialog, IPC channel, behavior | **minor** | `0.4.x` → `0.5.0` |
+| Breaking change or big milestone | **major** | `0.x` → `1.0.0` |
+
+- When in doubt between two levels, pick the **higher** one.
+- The version also appears in **README.md** install filenames
+  (`Grimoire-X.Y.Z.dmg`, `Grimoire Setup X.Y.Z.exe`) — update those to match so the
+  docs stay correct. `package.json` is the source of truth (the app reads it via
+  `app:version`).
+- Bump as part of the **same commit** as the change, not a separate one.
+- **Docs/process files are exempt** — a change touching *only* Markdown/docs
+  (`README.md`, `CONTEXT.md`, `CLAUDE.md`, `docs/adr/`, `CHANGES.md`, `TODO.md`)
+  does **not** bump the version, and skips the typecheck/build verify in rule 3.
+
+## 2. Workflow: branch → verify → commit → merge → delete
+
+For any code change:
+
+1. **Branch first** — `feature/<name>` or `fix/<name>`. Never commit straight to
+   `main` unless explicitly told.
+2. Make the change **and bump the version** (rule 1).
+3. **Verify** (rule 3) — must pass before committing/merging.
+4. **Commit** with a descriptive message (rule 6).
+5. **Merge to `main`** (fast-forward) and **delete the branch** — do this when the
+   user confirms. Commit/push only when the user asks.
+
+## 3. Verify before merging
+
+Both must pass — run them after the change:
+
+```sh
+npm run typecheck   # both tsconfig projects
+npm run build       # bundles main / preload / renderer into out/
+```
+
+For UI/behavior changes, the dev build can be run to eyeball it — it launches as a
+**separate "Grimoire Dev" app** with its own data dir, so it runs safely alongside
+the installed Grimoire:
+
+```sh
+npm run dev
+```
+
+Use `npm run build` to verify code compiles; use `npm run dist` only to produce the
+real installers (`.dmg` / `.exe` / AppImage).
+
+## 4. Never violate the ADRs
+
+- **ADR 0001 — stack & layout.** Electron + xterm.js + node-pty, three layers:
+  `src/shared` (types + IPC contract), `src/main`, `src/preload`, `src/renderer`.
+  New main↔renderer calls go through `src/shared/ipc.ts` → preload bridge →
+  `RendererApi` type. The IPC contract is the source of truth.
+- **ADR 0002 — execution model.** Snippets/runbooks *type into* the focused
+  terminal: never append a newline, never auto-execute, never store credentials.
+  Multi-line text goes through the paste-guard dialog.
+- **ADR 0003 — offline only.** Zero network calls at runtime, no telemetry, no
+  auto-update. All data is plain JSON on disk. Do **not** add any network
+  dependency or external request.
+
+## 5. Internationalization (English + Arabic)
+
+- Every user-facing string goes through the i18n helper `t(key, fallback)`
+  (`src/renderer/src/lib/i18n.ts`) — never hardcode display text in a component.
+- English is the source/fallback; add an Arabic translation to the `AR` catalog for
+  each new key. Reuse existing keys (`btn.cancel`, `btn.close`, …) where they fit.
+- The app supports **RTL** (Arabic). Don't hardcode left/right assumptions that
+  break in RTL.
+
+## 6. Commits & code style
+
+- **Commit messages:** imperative subject line; body explains the *why*. End every
+  commit with:
+  ```
+  Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+  ```
+- **Match the surrounding code** — comment density, naming, and existing patterns.
+  Reuse the established modal markup (`.modal-overlay` / `.confirm-modal`), CSS
+  classes, and helpers rather than inventing new ones.
+
+## 7. Keep docs in sync
+
+When a change affects them, update: **README.md** (architecture / install),
+**CONTEXT.md** (vocabulary), and the relevant **ADR** if a binding decision changes.
