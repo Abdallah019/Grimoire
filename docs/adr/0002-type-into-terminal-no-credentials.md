@@ -12,8 +12,19 @@ it runs) and for keeping the app out of the credential-vault business entirely.
 An earlier version added a per-machine `autoRun` setting (default off) that appended a
 trailing Enter so commands typed from the library or pasted would run on arrival. It
 was **removed in 0.7.0**: the setting is gone and the rule above is unconditional again
-— snippets, runbook steps, and single-line pastes are always typed into the terminal,
-and the user presses Enter to run them. Multi-line text still routes through the paste
-guard; confirming there (button or Enter key) pastes the block, after which the user
-presses Enter to run it. A single, predictable behavior was judged simpler and safer
+— snippets, runbook steps, and pastes are always typed into the terminal, and the user
+presses Enter to run them. A single, predictable behavior was judged simpler and safer
 than an opt-out of the review-before-run guarantee.
+
+## Amendment (0.10.0): no multi-line paste guard
+
+Earlier versions intercepted multi-line text (pasted, or typed from the library) and
+showed a "Paste N lines?" confirmation, because each embedded newline runs a line
+immediately. That guard was **removed in 0.10.0**. Multi-line text is now typed or
+pasted straight in and runs line-by-line, like a normal terminal.
+
+Review-before-run for risky commands now lives solely in the **⚠ dangerous** flag: a
+snippet or runbook step marked dangerous shows the app's confirm dialog before it is
+typed. Raw ⌘V clipboard pastes have no such flag and arrive immediately (standard
+terminal behavior — they still get the shell's bracketed-paste handling where
+supported). The app still never auto-appends a newline and stores no credentials.

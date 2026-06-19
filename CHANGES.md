@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.10.0 — 2026-06-19
+
+### Removed
+- The **multi-line "Paste N lines?" guard**. Multi-line text (clicked from the library
+  or pasted with ⌘V) now goes straight into the terminal and runs line-by-line, like a
+  normal terminal. Review-before-run for risky commands now lives only in the **⚠
+  dangerous** flag — mark a snippet or runbook step dangerous to get a confirm before
+  it's typed. (See ADR 0002.)
+
 ## 0.9.0 — 2026-06-19
 
 ### Changed

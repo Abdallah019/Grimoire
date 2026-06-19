@@ -432,7 +432,7 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         </label>
         <p className="settings-hint">
           Snippets and pastes are typed into the terminal — you press Enter yourself to
-          run them. Multi-line pastes always ask first.
+          run them. Mark a snippet ⚠ dangerous to confirm before it's typed.
         </p>
 
         <div className="settings-divider" />

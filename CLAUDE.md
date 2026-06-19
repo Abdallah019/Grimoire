@@ -74,7 +74,9 @@ real installers (`.dmg` / `.exe` / AppImage).
   `RendererApi` type. The IPC contract is the source of truth.
 - **ADR 0002 — execution model.** Snippets/runbooks *type into* the focused
   terminal: never append a newline, never auto-execute, never store credentials.
-  Multi-line text goes through the paste-guard dialog.
+  Multi-line text is typed as-is (the paste guard was removed in 0.10.0);
+  review-before-run for risky commands is the **⚠ dangerous** flag, which shows
+  the app's confirm dialog before typing.
 - **ADR 0003 — offline only.** Zero network calls at runtime, no telemetry, no
   auto-update. All data is plain JSON on disk. Do **not** add any network
   dependency or external request.

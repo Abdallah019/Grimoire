@@ -37,11 +37,11 @@ interface TerminalPaneProps {
   /** Live keystrokes/paste leave the pane through here so App routes them to the pty. */
   onInput(data: string): void
   /**
-   * Hands App a function that types text into this pane (ADR 0002: no auto
-   * newline; multi-line text triggers the paste guard and reports 'guarded').
-   * Called with null on teardown.
+   * Hands App a function that types text into this pane (ADR 0002: typed
+   * verbatim, no auto newline — the user presses Enter). Called with null on
+   * teardown.
    */
-  registerTyper(typer: ((text: string) => 'typed' | 'guarded') | null): void
+  registerTyper(typer: ((text: string) => 'typed') | null): void
   /** True when this pane's tab is split — shows a per-pane close button. */
   showClose?: boolean
   /** Close just this pane (kept distinct from closing the whole tab). */
@@ -60,7 +60,6 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const ptyIdRef = useRef<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [pendingPaste, setPendingPaste] = useState<string | null>(null)
 
   // Latest props/settings for the once-only mount effect.
   const propsRef = useRef(props)
@@ -169,29 +168,16 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       })
     ]
 
-    // Multi-line pastes run each line immediately — intercept and confirm.
-    // Capture phase beats xterm's own textarea paste handler.
-    const onPaste = (event: ClipboardEvent): void => {
-      const text = event.clipboardData?.getData('text') ?? ''
-      if (/[\r\n]/.test(text)) {
-        event.preventDefault()
-        event.stopPropagation()
-        setPendingPaste(text)
-        return
-      }
-      // Single-line paste: let xterm insert it as-is. Nothing runs until the
-      // user presses Enter (ADR 0002 — text is typed, never auto-executed).
-    }
-    container.addEventListener('paste', onPaste, true)
+    // Pastes (⌘V) are handled natively by xterm — text is inserted as-is, and
+    // in shells with bracketed paste it sits at the prompt. ADR 0002: the app
+    // never auto-executes; the user presses Enter.
 
     // Right-click paste (gap 7): read the OS clipboard and route it like a paste.
     const onContextMenu = (event: MouseEvent): void => {
       if (!settingsRef.current.rightClickPaste) return
       event.preventDefault()
       void window.api.clipboard.read().then((text) => {
-        if (!text) return
-        if (/[\r\n]/.test(text)) setPendingPaste(text)
-        else propsRef.current.onInput(text)
+        if (text) propsRef.current.onInput(text)
       })
     }
     container.addEventListener('contextmenu', onContextMenu)
@@ -217,14 +203,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         ptyIdRef.current = ptyId
         propsRef.current.onPtyCreated(ptyId)
         propsRef.current.registerTyper((text) => {
-          // Multi-line text would execute line-by-line — confirm it first,
-          // exactly like a paste (ADR 0002 transparency).
-          if (/[\r\n]/.test(text)) {
-            setPendingPaste(text)
-            return 'guarded'
-          }
-          // Single-line: type it into the terminal and stop. The user presses
-          // Enter to run it (ADR 0002 — never auto-execute).
+          // Type the text into this pane verbatim. ADR 0002: nothing is
+          // auto-executed — the user presses Enter. Multi-line text runs
+          // line-by-line, exactly as if it were pasted in.
           window.api.pty.write(ptyId, text)
           return 'typed'
         })
@@ -292,7 +273,6 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       disposed = true
       cancelAnimationFrame(rafId)
       observer.disconnect()
-      container.removeEventListener('paste', onPaste, true)
       container.removeEventListener('contextmenu', onContextMenu)
       propsRef.current.registerTyper(null)
       for (const unsubscribe of unsubscribers) unsubscribe()
@@ -324,10 +304,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   }, [props.tabActive])
 
   useEffect(() => {
-    // Never steal focus back from the paste-guard dialog — keystrokes would
-    // land in the live shell behind it.
-    if (focused && !findOpen && pendingPaste === null) termRef.current?.focus()
-  }, [focused, focusSignal, findOpen, pendingPaste])
+    if (focused && !findOpen) termRef.current?.focus()
+  }, [focused, focusSignal, findOpen])
 
   const closeFind = (): void => {
     setFindOpen(false)
@@ -400,72 +378,6 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           </button>
         </div>
       )}
-      {pendingPaste !== null && (
-        <PasteGuard
-          text={pendingPaste}
-          onCancel={() => {
-            setPendingPaste(null)
-            termRef.current?.focus()
-          }}
-          onPaste={() => {
-            // term.paste respects bracketed-paste mode, so shells that
-            // support it still receive the text as one safe block. It flows
-            // through term.onData → App routing.
-            termRef.current?.paste(pendingPaste)
-            setPendingPaste(null)
-            termRef.current?.focus()
-          }}
-        />
-      )}
-    </div>
-  )
-}
-
-function PasteGuard({
-  text,
-  onPaste,
-  onCancel
-}: {
-  text: string
-  onPaste(): void
-  onCancel(): void
-}): ReactElement {
-  const { t } = useT()
-  const lineCount = text.split(/\r\n|\r|\n/).filter((l) => l.length > 0).length
-  const preview = text.length > 600 ? `${text.slice(0, 600)}…` : text
-  return (
-    <div
-      className="modal-overlay"
-      onClick={onCancel}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onCancel()
-      }}
-    >
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span className="modal-title">
-            {t('paste.title', 'Paste {n} lines?').replace('{n}', String(lineCount))}
-          </span>
-          <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onCancel}>×</button>
-        </div>
-        <p className="paste-warning">
-          {t(
-            'paste.warning',
-            'Multi-line pastes can start running before you review them — each newline acts like pressing Enter.'
-          )}
-        </p>
-        <pre className="command-preview paste-preview">{preview}</pre>
-        <div className="form-actions">
-          <button className="btn-ghost" onClick={onCancel}>
-            {t('btn.cancel', 'Cancel')}
-          </button>
-          {/* Primary + autofocused: pressing Enter confirms the paste (the text
-              is typed into the terminal; the user still presses Enter to run). */}
-          <button autoFocus className="btn-primary" onClick={onPaste}>
-            {t('paste.confirm', 'Paste anyway')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

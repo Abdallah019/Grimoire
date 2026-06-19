@@ -97,7 +97,7 @@ export default function App(): ReactElement {
   const [focusSignal, setFocusSignal] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
   // Per-session text injectors registered by TerminalPane once its pty exists.
-  const typersRef = useRef(new Map<string, (text: string) => 'typed' | 'guarded'>())
+  const typersRef = useRef(new Map<string, (text: string) => 'typed'>())
   // Typer registry changes must re-render (the runbook target derives from it).
   const [, bumpTypers] = useState(0)
   const { settings } = useSettings()
@@ -216,11 +216,9 @@ export default function App(): ReactElement {
           return 'none'
         }
         // ADR 0002: typed verbatim, never append a newline — the user presses
-        // Enter. The pane's typer routes multi-line text through the paste guard.
+        // Enter. Multi-line text runs line-by-line, exactly like a manual paste.
         const result = typer(text)
-        // Only refocus the terminal when text actually landed there — when the
-        // paste guard opened, focus must stay on the dialog, not the shell.
-        if (result === 'typed') setFocusSignal((n) => n + 1)
+        setFocusSignal((n) => n + 1)
         return result
       },
       openConnectionTab(connection) {
