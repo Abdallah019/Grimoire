@@ -6,6 +6,7 @@ import LibrarySidebar from './components/library/LibrarySidebar'
 import RunbookPanel from './components/library/RunbookPanel'
 import SettingsModal from './components/settings/SettingsModal'
 import ShortcutsModal from './components/settings/ShortcutsModal'
+import ConfirmCloseDialog from './components/terminal/ConfirmCloseDialog'
 import NewTabDialog from './components/terminal/NewTabDialog'
 import SplitLayout from './components/terminal/SplitLayout'
 import Tabs from './components/terminal/Tabs'
@@ -65,6 +66,8 @@ export default function App(): ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [newTabOpen, setNewTabOpen] = useState(false)
+  // Tab pending a close confirmation (× / middle-click / Mod+W); null when none.
+  const [closingTabId, setClosingTabId] = useState<string | null>(null)
   // Login shells offered by the new-tab dialog; loaded once from main (default first).
   const [shells, setShells] = useState<string[]>([])
   const [activeRunbook, setActiveRunbook] = useState<Runbook | null>(null)
@@ -166,13 +169,19 @@ export default function App(): ReactElement {
     []
   )
 
-  const closeTab = useCallback((tabId: string) => {
+  // Actually tear down a tab: kill its ptys, then drop it from the workspace.
+  const performClose = useCallback((tabId: string) => {
     const tab = workspaceRef.current.tabs.find((t) => t.id === tabId)
     for (const session of tab?.sessions ?? []) {
       if (session.id) window.api.pty.kill(session.id)
     }
     dispatch({ type: 'close-tab', tabId })
   }, [])
+
+  // Closing a tab is gated by a confirmation (Close is the default action) so a
+  // stray click or Mod+W can't silently end a shell. The actual teardown is in
+  // performClose, run when the dialog is confirmed.
+  const closeTab = useCallback((tabId: string) => setClosingTabId(tabId), [])
 
   /** Route a pane's live input to that pane's own pty. */
   const routeInput = useCallback((sessionKey: string, data: string) => {
@@ -460,6 +469,25 @@ export default function App(): ReactElement {
           }}
         />
       )}
+      {closingTabId &&
+        (() => {
+          const tab = tabs.find((t) => t.id === closingTabId)
+          if (!tab) return null
+          return (
+            <ConfirmCloseDialog
+              tabName={tabTitle(tab)}
+              onCancel={() => {
+                setClosingTabId(null)
+                refocusTerminal()
+              }}
+              onConfirm={() => {
+                performClose(closingTabId)
+                setClosingTabId(null)
+                refocusTerminal()
+              }}
+            />
+          )
+        })()}
       {notice && <div className="toast">{notice}</div>}
     </div>
   )
