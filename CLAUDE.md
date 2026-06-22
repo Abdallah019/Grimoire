@@ -92,11 +92,9 @@ real installers (`.dmg` / `.exe` / AppImage).
 
 ## 6. Commits & code style
 
-- **Commit messages:** imperative subject line; body explains the *why*. End every
-  commit with:
-  ```
-  Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
-  ```
+- **Commit messages:** imperative subject line; body explains the *why*. Do **not**
+  add any `Co-Authored-By` / AI-attribution trailer — commits are authored solely by
+  the repo owner.
 - **Match the surrounding code** — comment density, naming, and existing patterns.
   Reuse the established modal markup (`.modal-overlay` / `.confirm-modal`), CSS
   classes, and helpers rather than inventing new ones.
