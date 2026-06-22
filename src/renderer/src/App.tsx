@@ -485,7 +485,7 @@ export default function App(): ReactElement {
           )}
           {tabs.map((tab) => (
             <div key={tab.id} className={`tab-content${tab.id === activeTabId ? ' active' : ''}`}>
-              <SplitLayout>
+              <SplitLayout count={tab.sessions.length}>
                 {tab.sessions.map((session) => (
                   <TerminalPane
                     key={session.key}

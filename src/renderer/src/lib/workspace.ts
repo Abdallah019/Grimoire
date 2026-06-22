@@ -1,6 +1,9 @@
 import type { Connection } from '../contracts'
 import type { WorkspaceSnapshot } from './persist'
 
+/** Most terminal panes a single tab can hold (the split layout grids them). */
+export const MAX_PANES = 6
+
 export interface SessionDesc {
   /** Stable pane key, assigned synchronously at session creation. */
   key: string
@@ -24,7 +27,7 @@ export interface TabState {
   title: string
   /** User-supplied rename; overrides the live session title when set. */
   customTitle?: string
-  /** 1 session, or 2 when split. */
+  /** 1 session, or up to MAX_PANES when split. */
   sessions: SessionDesc[]
   /** Key of the focused session within this tab. */
   activeSession: string
@@ -240,7 +243,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     }
     case 'split-active-tab': {
       const tab = state.tabs.find((t) => t.id === state.activeTabId)
-      if (!tab || tab.sessions.length >= 2) return state
+      if (!tab || tab.sessions.length >= MAX_PANES) return state
       const focused = tab.sessions.find((s) => s.key === tab.activeSession) ?? tab.sessions[0]
       // The new pane targets the same host / shell as the one being split.
       const session = makeSession(focused.title, {

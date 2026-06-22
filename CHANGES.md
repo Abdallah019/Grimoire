@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.12.0 — 2026-06-22
+
+### Added
+- A tab can now hold **up to 6 terminal panes**, not just two. Keep pressing
+  ⌘/Ctrl + D (or the split command) to add panes; they arrange themselves into a
+  balanced grid — side by side for two, then 2×2, 3×2, and so on. Each pane still
+  closes on its own (hover → ×, or ⌘/Ctrl + W on the focused one).
+
 ## 0.11.1 — 2026-06-19
 
 ### Changed

@@ -31,6 +31,9 @@ worth not forgetting. Move items to the bottom (Done) or delete them once handle
 
 <!-- Completed items, newest first -->
 
+- [x] More than 2 panes per tab — a tab now holds up to 6 panes (`MAX_PANES` in
+      `lib/workspace.ts`). `SplitLayout.tsx` grids them into ceil(√n) columns
+      (flex-wrap + per-pane flex-basis from a `--pane-cols` CSS var).
 - [x] Rename tab — double-click a tab title to edit inline; Enter/blur saves,
       Escape cancels. `customTitle` on `TabState` overrides the live session title.
 - [x] Reorder tabs — drag a tab to move it; `move-tab` action in the workspace

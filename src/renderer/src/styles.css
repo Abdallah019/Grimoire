@@ -253,8 +253,13 @@ body {
   visibility: visible;
 }
 
+/* Panes wrap into a grid of --pane-cols columns (set by SplitLayout). Rows
+   stretch to share the height evenly; the 1px gap shows the border colour as
+   thin separators. */
 .split-layout {
   display: flex;
+  flex-wrap: wrap;
+  align-content: stretch;
   flex: 1;
   min-width: 0;
   gap: 1px;
@@ -263,8 +268,11 @@ body {
 
 .terminal-pane {
   position: relative;
-  flex: 1;
+  /* One column's share of the width, minus its slice of the gaps. flex-grow
+     lets a short final row fill the width (e.g. 2 panes under a row of 3). */
+  flex: 1 1 calc((100% - (var(--pane-cols, 1) - 1) * 1px) / var(--pane-cols, 1));
   min-width: 0;
+  min-height: 0;
   background: var(--bg);
   padding: 6px 0 6px 8px;
 }
