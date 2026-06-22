@@ -5,6 +5,36 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.16.0 — 2026-06-22
+
+### Changed
+- A tab can now hold **up to 99 terminal panes** (was 6). The split grid keeps
+  panes a usable size and **scrolls** when they no longer all fit, instead of
+  shrinking them into slivers. Moving focus between panes (⌘/Ctrl + Option/Alt +
+  arrows) or clicking one scrolls it into view.
+
+## 0.15.0 — 2026-06-22
+
+### Added
+- **Name the panes in a split** so you can tell them apart. When a tab is split,
+  each pane shows a small name chip in its top-left corner — **double-click it to
+  rename** (e.g. "logs", "db", "prod"). A named pane keeps its label visible as a
+  hint; an unnamed one shows the live process title. Names are restored on the
+  next launch.
+
+## 0.14.0 — 2026-06-22
+
+### Added
+- **Clear the terminal with a shortcut** — ⌘/Ctrl + K wipes the focused
+  terminal's screen and scrollback, leaving the prompt as the top line (the same
+  gesture as macOS Terminal and iTerm). It only clears the display; nothing is
+  sent to the shell, so no command runs.
+
+### Changed
+- The **command palette** now opens with ⌘/Ctrl + P (it was ⌘/Ctrl + K), freeing
+  ⌘/Ctrl + K for the new clear shortcut. Both are rebindable in **Settings →
+  Keyboard shortcuts** if you prefer the old keys.
+
 ## 0.13.0 — 2026-06-22
 
 ### Added

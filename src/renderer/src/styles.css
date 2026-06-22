@@ -263,6 +263,9 @@ body {
   min-width: 0;
   min-height: 0;
   background: var(--bg);
+  /* Many panes overflow the viewport (their tracks have a min size) — scroll to
+     reach the rest instead of squeezing them into slivers. */
+  overflow: auto;
 }
 
 .split-cell {
@@ -346,6 +349,72 @@ body {
 .pane-close:hover {
   opacity: 1;
   border-color: var(--accent);
+}
+
+/* Per-pane name chip (split only): top-left, mirroring the close button. An
+   unnamed pane shows its live title and only on hover/focus; a named pane keeps
+   its label visible as a persistent "which terminal is this" hint. */
+.pane-name {
+  position: absolute;
+  top: 6px;
+  inset-inline-start: 8px;
+  z-index: 5;
+  max-width: 55%;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--fg);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.pane-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-pane:hover .pane-name,
+.terminal-pane.focused .pane-name {
+  opacity: 0.55;
+}
+
+/* A named pane keeps its label visible even when not hovered. */
+.pane-name.named {
+  opacity: 0.45;
+}
+.terminal-pane:hover .pane-name.named,
+.terminal-pane.focused .pane-name.named {
+  opacity: 0.8;
+}
+
+.pane-name:hover {
+  opacity: 1;
+  border-color: var(--accent);
+}
+
+.pane-name-input {
+  position: absolute;
+  top: 6px;
+  inset-inline-start: 8px;
+  z-index: 6;
+  max-width: 55%;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--fg);
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
 }
 
 /* ---- find bar ---- */

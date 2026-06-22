@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.13.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.13.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.16.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.16.0.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,10 +48,10 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.13.0.exe`.
+  `dist\Grimoire Setup 0.16.0.exe`.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.13.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.16.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -112,9 +112,10 @@ skipped on load, never deleted.
 
 | Shortcut | Action |
 |---|---|
-| ⌘/Ctrl + K | Command palette (snippets, runbooks, connections) |
+| ⌘/Ctrl + P | Command palette (snippets, runbooks, connections) |
+| ⌘/Ctrl + K | Clear the focused terminal (screen and scrollback) |
 | ⌘/Ctrl + T / W | New / close tab |
-| ⌘/Ctrl + D | Split pane (up to 6 per tab) |
+| ⌘/Ctrl + D | Split pane (up to 99 per tab; the grid scrolls when full) |
 | ⌘/Ctrl + ⌥/Alt + ←↑↓→ | Move between split panes |
 | ⌘/Ctrl + B | Toggle library sidebar |
 | ⌘/Ctrl + F | Find in scrollback |
@@ -126,6 +127,10 @@ Keyboard shortcuts** (tab and pane navigation by number / arrow keys is fixed).
 Overrides are stored per-machine in settings. Drag a tab to reorder it; the full
 list (with mouse gestures) lives behind the ⌨ button in the top bar. Any dialog
 closes with **Esc**.
+
+In a split, **double-click a pane's name** (top-left of the pane) to label it —
+handy for remembering what each terminal in a 6-pane grid is for. The name shows
+as a persistent hint and is restored on the next launch.
 
 Export is in **Settings → Library**: *Export all*, or *Export folders…* to tick
 specific folders (or *Select all*) and bundle just those into one JSON file.

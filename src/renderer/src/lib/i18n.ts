@@ -56,6 +56,7 @@ const AR: Record<string, string> = {
   'shortcut.split': 'تقسيم الجزء',
   'shortcut.toggleSidebar': 'إظهار/إخفاء الشريط الجانبي للمكتبة',
   'shortcut.find': 'البحث في السجل',
+  'shortcut.clear': 'مسح الطرفية (الشاشة والسجل)',
   'shortcut.saveScrollback': 'حفظ السجل إلى ملف',
   'shortcut.prevTab': 'التبويب السابق',
   'shortcut.nextTab': 'التبويب التالي',
@@ -73,6 +74,8 @@ const AR: Record<string, string> = {
   'confirmClose.body': 'إغلاق هذا التبويب؟ سيؤدي هذا إلى إنهاء جلسته.',
   'confirmClose.pane': 'إغلاق هذا الجزء؟ سيؤدي هذا إلى إنهاء جلسته.',
   'pane.close': 'إغلاق هذا الجزء',
+  'pane.rename': 'انقر نقرًا مزدوجًا لإعادة التسمية',
+  'pane.namePlaceholder': 'تسمية…',
   // palette
   'palette.search': 'ابحث في الأوامر والإجراءات والاتصالات…',
   // settings

@@ -19,6 +19,7 @@ export type CommandId =
   | 'split'
   | 'toggleSidebar'
   | 'find'
+  | 'clear'
   | 'saveScrollback'
   | 'prevTab'
   | 'nextTab'
@@ -43,12 +44,13 @@ export interface CommandDef {
 }
 
 export const COMMANDS: CommandDef[] = [
-  { id: 'palette', labelKey: 'shortcut.palette', label: 'Command palette (snippets, runbooks, connections)', defaultBinding: 'Mod+k', scope: 'window' },
+  { id: 'palette', labelKey: 'shortcut.palette', label: 'Command palette (snippets, runbooks, connections)', defaultBinding: 'Mod+p', scope: 'window' },
   { id: 'newTab', labelKey: 'shortcut.newTab', label: 'New tab', defaultBinding: 'Mod+t', scope: 'window' },
   { id: 'closeTab', labelKey: 'shortcut.closeTab', label: 'Close tab (or the focused pane in a split)', defaultBinding: 'Mod+w', scope: 'window' },
   { id: 'split', labelKey: 'shortcut.split', label: 'Split pane', defaultBinding: 'Mod+d', scope: 'window' },
   { id: 'toggleSidebar', labelKey: 'shortcut.toggleSidebar', label: 'Toggle library sidebar', defaultBinding: 'Mod+b', scope: 'window' },
   { id: 'find', labelKey: 'shortcut.find', label: 'Find in scrollback', defaultBinding: 'Mod+f', scope: 'terminal' },
+  { id: 'clear', labelKey: 'shortcut.clear', label: 'Clear terminal (screen and scrollback)', defaultBinding: 'Mod+k', scope: 'terminal' },
   { id: 'saveScrollback', labelKey: 'shortcut.saveScrollback', label: 'Save scrollback to a file', defaultBinding: 'Mod+s', scope: 'terminal' },
   { id: 'prevTab', labelKey: 'shortcut.prevTab', label: 'Previous tab', defaultBinding: 'Mod+[', scope: 'window' },
   { id: 'nextTab', labelKey: 'shortcut.nextTab', label: 'Next tab', defaultBinding: 'Mod+]', scope: 'window' },

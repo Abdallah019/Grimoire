@@ -24,6 +24,7 @@ const MOUSE: Shortcut[] = [
   { keys: 'Double-click a tab', action: 'Rename that tab' },
   { keys: 'Drag a tab', action: 'Reorder tabs' },
   { keys: 'Middle-click a tab', action: 'Close that tab' },
+  { keys: 'Double-click a split pane’s name', action: 'Rename that pane (a hint for what it’s for)' },
   { keys: 'Hover a split pane → ×', action: 'Close just that pane' },
   { keys: 'Drag a divider between panes', action: 'Resize the panes either side' },
   { keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' }

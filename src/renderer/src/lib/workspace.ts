@@ -2,7 +2,23 @@ import type { Connection } from '../contracts'
 import type { WorkspaceSnapshot } from './persist'
 
 /** Most terminal panes a single tab can hold (the split layout grids them). */
-export const MAX_PANES = 6
+export const MAX_PANES = 99
+
+/**
+ * Hard cap on grid columns. Past ~4 columns a terminal gets too narrow to be
+ * useful, so beyond 16 panes the grid grows in rows (which the split layout lets
+ * you scroll) rather than ever-thinner columns.
+ */
+export const MAX_COLS = 4
+
+/**
+ * Columns the split grid uses for `count` panes: ceil(√count) so they stay
+ * roughly square, capped at MAX_COLS. SplitLayout and App's pane-navigation must
+ * agree on this, so it lives here.
+ */
+export function gridColumns(count: number): number {
+  return Math.min(MAX_COLS, Math.max(1, Math.ceil(Math.sqrt(count))))
+}
 
 export interface SessionDesc {
   /** Stable pane key, assigned synchronously at session creation. */
@@ -20,6 +36,8 @@ export interface SessionDesc {
   /** Local shell to launch (full path); undefined uses the system default. */
   shell?: string
   title: string
+  /** User-supplied pane name; overrides the live title as a hint in a split. */
+  customTitle?: string
 }
 
 export interface TabState {
@@ -50,6 +68,7 @@ export type WorkspaceAction =
   | { type: 'close-tab'; tabId: string }
   | { type: 'move-tab'; fromId: string; toId: string }
   | { type: 'rename-tab'; tabId: string; title: string }
+  | { type: 'rename-session'; sessionKey: string; title: string }
   | { type: 'split-active-tab'; cwd?: string }
   | { type: 'focus-session'; tabId: string; sessionKey: string }
   | { type: 'pty-created'; sessionKey: string; ptyId: string }
@@ -65,6 +84,7 @@ interface SessionInit {
   color?: string
   cwd?: string
   shell?: string
+  customTitle?: string
 }
 
 function makeSession(title: string, init: SessionInit = {}): SessionDesc {
@@ -107,6 +127,7 @@ export function serializeWorkspace(state: WorkspaceState): WorkspaceSnapshot {
       activeSessionIndex: Math.max(0, t.sessions.findIndex((s) => s.key === t.activeSession)),
       sessions: t.sessions.map((s) => ({
         title: s.title,
+        customTitle: s.customTitle,
         sshHost: s.sshHost,
         sshOptions: s.sshOptions,
         color: s.color,
@@ -129,7 +150,8 @@ export function restoreWorkspace(snap: WorkspaceSnapshot): WorkspaceState | null
           sshOptions: s.sshOptions,
           color: s.color,
           cwd: s.cwd,
-          shell: s.shell
+          shell: s.shell,
+          customTitle: s.customTitle
         })
       )
       const activeIdx = Math.min(Math.max(0, t.activeSessionIndex), sessions.length - 1)
@@ -238,6 +260,22 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         tabs: state.tabs.map((t) =>
           t.id === action.tabId ? { ...t, customTitle: title || undefined } : t
+        )
+      }
+    }
+    case 'rename-session': {
+      const title = action.title.trim().slice(0, 60)
+      return {
+        ...state,
+        tabs: state.tabs.map((t) =>
+          t.sessions.some((s) => s.key === action.sessionKey)
+            ? {
+                ...t,
+                sessions: t.sessions.map((s) =>
+                  s.key === action.sessionKey ? { ...s, customTitle: title || undefined } : s
+                )
+              }
+            : t
         )
       }
     }

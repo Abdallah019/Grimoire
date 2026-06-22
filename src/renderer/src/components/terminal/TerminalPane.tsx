@@ -21,7 +21,7 @@ function stripPrompt(line: string): string {
 }
 
 interface TerminalPaneProps {
-  session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string; shell?: string }
+  session: { key: string; sshHost?: string; sshOptions?: string; color?: string; cwd?: string; shell?: string; title?: string; customTitle?: string }
   focused: boolean
   /** True when this pane's TAB is the active tab (false for any background tab). */
   tabActive: boolean
@@ -42,10 +42,12 @@ interface TerminalPaneProps {
    * Called with null on teardown.
    */
   registerTyper(typer: ((text: string) => 'typed' | 'guarded') | null): void
-  /** True when this pane's tab is split — shows a per-pane close button. */
+  /** True when this pane's tab is split — shows per-pane chrome (name + close). */
   showClose?: boolean
   /** Close just this pane (kept distinct from closing the whole tab). */
   onClose?(): void
+  /** Rename this pane (empty string clears the custom name). Split only. */
+  onRename?(title: string): void
 }
 
 export default function TerminalPane(props: TerminalPaneProps): ReactElement {
@@ -53,6 +55,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const { settings } = useSettings()
   const { t } = useT()
   const containerRef = useRef<HTMLDivElement>(null)
+  const paneRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const searchRef = useRef<SearchAddon | null>(null)
@@ -61,6 +64,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   const [findOpen, setFindOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [pendingPaste, setPendingPaste] = useState<string | null>(null)
+  // Inline pane rename (split only): editingName toggles the name input.
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
 
   // Latest props/settings for the once-only mount effect.
   const propsRef = useRef(props)
@@ -115,10 +121,18 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       if (event.type === 'keydown' && isPaneNav(event)) return false
       if (event.type !== 'keydown' || !isMod(event)) return true
       const kb = settingsRef.current.keybindings
-      // Find / save are caught here (gap 5) before they reach the shell.
+      // Find / clear / save are caught here (gap 5) before they reach the shell.
       if (commandMatches(event, kb, 'find')) {
         event.preventDefault()
         setFindOpen(true)
+        return false
+      }
+      // Clear wipes this terminal's buffer (screen + scrollback), making the
+      // prompt the new top line. It only redraws xterm — nothing is sent to the
+      // shell, so no command runs (ADR 0002).
+      if (commandMatches(event, kb, 'clear')) {
+        event.preventDefault()
+        term.clear()
         return false
       }
       if (commandMatches(event, kb, 'saveScrollback')) {
@@ -327,14 +341,33 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   }, [props.tabActive])
 
   useEffect(() => {
-    // Never steal focus back from the paste-guard dialog — keystrokes would
-    // land in the live shell behind it.
-    if (focused && !findOpen && pendingPaste === null) termRef.current?.focus()
-  }, [focused, focusSignal, findOpen, pendingPaste])
+    // Never steal focus back from the paste-guard dialog or the rename input —
+    // keystrokes would land in the live shell behind them.
+    if (focused && !findOpen && pendingPaste === null && !editingName) {
+      termRef.current?.focus()
+      // In a tall, scrollable split, bring the newly focused pane into view
+      // (no-op when it's already visible).
+      paneRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [focused, focusSignal, findOpen, pendingPaste, editingName])
 
   const closeFind = (): void => {
     setFindOpen(false)
     searchRef.current?.clearDecorations()
+    termRef.current?.focus()
+  }
+
+  // The label shown in the pane's name chip: the user's name, else the live title.
+  const paneLabel = props.session.customTitle || props.session.title || ''
+
+  const startRename = (): void => {
+    setNameDraft(props.session.customTitle ?? '')
+    setEditingName(true)
+  }
+
+  const commitRename = (): void => {
+    props.onRename?.(nameDraft)
+    setEditingName(false)
     termRef.current?.focus()
   }
 
@@ -356,12 +389,47 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
   return (
     <div
+      ref={paneRef}
       className={`terminal-pane${focused ? ' focused' : ''}`}
       onMouseDownCapture={onFocus}
       // Per-connection color: a left border so prod/dev tabs are unmistakable (gap 4).
       style={props.session.color ? { borderLeft: `2px solid ${props.session.color}` } : undefined}
     >
       <div ref={containerRef} className="terminal-host" />
+      {props.showClose && !findOpen && (
+        // Split only: a name chip in the top-left so you can tell panes apart.
+        // A named pane shows its label persistently as a hint; an unnamed one
+        // shows the live title and reveals on hover/focus. Double-click to edit.
+        editingName ? (
+          <input
+            autoFocus
+            className="pane-name-input"
+            value={nameDraft}
+            placeholder={t('pane.namePlaceholder', 'Name…')}
+            spellCheck={false}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitRename()
+              else if (e.key === 'Escape') {
+                setEditingName(false)
+                termRef.current?.focus()
+              }
+            }}
+            onBlur={commitRename}
+            onFocus={(e) => e.target.select()}
+          />
+        ) : (
+          paneLabel && (
+            <button
+              className={`pane-name${props.session.customTitle ? ' named' : ''}`}
+              title={t('pane.rename', 'Double-click to rename')}
+              onDoubleClick={startRename}
+            >
+              <span dir="auto">{paneLabel}</span>
+            </button>
+          )
+        )
+      )}
       {props.showClose && !findOpen && (
         // Split only: pick which pane to close. The whole-tab × / Mod+W still
         // close the entire tab; this closes just this one side of the split.

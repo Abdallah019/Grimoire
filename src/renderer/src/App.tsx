@@ -15,6 +15,7 @@ import { isMod, isPaneNav, modLabel } from './lib/keys'
 import { matchWindowCommand } from './lib/keybindings'
 import { themeById } from './lib/themes'
 import {
+  gridColumns,
   initialWorkspace,
   restoreWorkspace,
   serializeWorkspace,
@@ -268,14 +269,14 @@ export default function App(): ReactElement {
   }, [])
 
   // Cmd/Ctrl+Option+Arrow walks focus between panes of the active tab, treating
-  // them as the ceil(√n)-column grid SplitLayout renders: left/right move within
-  // a row, up/down jump a row. Left/right flip in RTL, like tab navigation.
+  // them as the grid SplitLayout renders (same gridColumns()): left/right move
+  // within a row, up/down jump a row. Left/right flip in RTL, like tab nav.
   const focusPaneInDirection = useCallback((arrow: string): void => {
     const ws = workspaceRef.current
     const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
     if (!tab || tab.sessions.length < 2) return
     const n = tab.sessions.length
-    const cols = Math.max(1, Math.ceil(Math.sqrt(n)))
+    const cols = gridColumns(n)
     const idx = tab.sessions.findIndex((s) => s.key === tab.activeSession)
     if (idx < 0) return
     const col = idx % cols
@@ -553,6 +554,9 @@ export default function App(): ReactElement {
                     }}
                     showClose={tab.sessions.length > 1}
                     onClose={() => closePane(tab.id, session.key)}
+                    onRename={(title) =>
+                      dispatch({ type: 'rename-session', sessionKey: session.key, title })
+                    }
                   />
                 ))}
               </SplitLayout>

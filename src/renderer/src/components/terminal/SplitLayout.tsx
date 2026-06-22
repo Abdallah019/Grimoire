@@ -1,8 +1,17 @@
 import { Children, useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactElement, ReactNode } from 'react'
+import { gridColumns } from '../../lib/workspace'
 
 /** A pane can't be dragged narrower/shorter than this (px). */
 const MIN_PANE_PX = 80
+
+/**
+ * Smallest a pane may shrink to before the grid overflows and scrolls instead.
+ * Lets a tab hold many panes (up to MAX_PANES) without squeezing them into
+ * unusable slivers — once they hit these floors, you scroll to reach the rest.
+ */
+const MIN_CELL_W = 220
+const MIN_CELL_H = 140
 
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v))
 
@@ -21,12 +30,14 @@ function attachDrag(onMove: (e: MouseEvent) => void, cursor: string): void {
 }
 
 /**
- * Lays out 1–N terminal panes in a balanced, resizable grid. Columns =
- * ceil(√count), so panes stay roughly square (2 side by side, 4 as 2×2, 6 as
- * 3×2, …); a short final row's last pane spans the leftover columns so there's
- * no empty cell. Row/column tracks are fr units the user can drag to resize via
- * the dividers; sizes reset to equal whenever a pane is added or removed (the
- * grid reshapes). Every pane is a direct grid child placed by grid-area, so a
+ * Lays out 1–N terminal panes in a balanced, resizable grid. Columns come from
+ * gridColumns() — ceil(√count) capped at MAX_COLS — so panes stay roughly square
+ * but never thinner than a usable terminal; a short final row's last pane spans
+ * the leftover columns so there's no empty cell. Row/column tracks are fr units
+ * the user can drag to resize via the dividers; sizes reset to equal whenever a
+ * pane is added or removed (the grid reshapes). Each track has a minimum size, so
+ * a tab packed with many panes overflows and scrolls instead of shrinking them
+ * into slivers. Every pane is a direct grid child placed by grid-area, so a
  * reshape never re-parents — and so never restarts — a live terminal.
  */
 export default function SplitLayout({
@@ -38,7 +49,7 @@ export default function SplitLayout({
 }): ReactElement {
   const panes = Children.toArray(children)
   const n = panes.length
-  const cols = Math.max(1, Math.ceil(Math.sqrt(count)))
+  const cols = gridColumns(count)
   const rows = Math.max(1, Math.ceil(n / cols))
   const lastIncomplete = n % cols !== 0
 
@@ -59,9 +70,16 @@ export default function SplitLayout({
 
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Interleave fr content tracks with 1px divider tracks: "1fr 1px 1fr".
-  const track = (sizes: number[]): string =>
-    sizes.map((fr, i) => (i < sizes.length - 1 ? `${fr}fr 1px` : `${fr}fr`)).join(' ')
+  // Interleave content tracks with 1px divider tracks: "minmax(min,1fr) 1px …".
+  // The minmax floor lets the grid overflow (and the container scroll) once the
+  // panes would otherwise shrink past a usable size.
+  const track = (sizes: number[], minPx: number): string =>
+    sizes
+      .map((fr, i) => {
+        const cell = `minmax(${minPx}px, ${fr}fr)`
+        return i < sizes.length - 1 ? `${cell} 1px` : cell
+      })
+      .join(' ')
 
   // Redistribute fr between two adjacent tracks as the divider is dragged. The
   // pair's combined size is fixed, so dragging only trades space between them.
@@ -103,7 +121,7 @@ export default function SplitLayout({
     <div
       ref={containerRef}
       className={`split-layout${n > 1 ? ' is-split' : ''}`}
-      style={{ gridTemplateColumns: track(safeCol), gridTemplateRows: track(safeRow) }}
+      style={{ gridTemplateColumns: track(safeCol, MIN_CELL_W), gridTemplateRows: track(safeRow, MIN_CELL_H) }}
     >
       {panes.map((pane, i) => {
         const cr = Math.floor(i / cols)

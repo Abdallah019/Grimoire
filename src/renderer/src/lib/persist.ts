@@ -43,6 +43,8 @@ export interface WorkspaceSnapshot {
     activeSessionIndex: number
     sessions: Array<{
       title: string
+      /** User-supplied pane name, so a named split pane survives restart. */
+      customTitle?: string
       sshHost?: string
       sshOptions?: string
       color?: string
