@@ -11,7 +11,7 @@ import NewTabDialog from './components/terminal/NewTabDialog'
 import SplitLayout from './components/terminal/SplitLayout'
 import Tabs from './components/terminal/Tabs'
 import TerminalPane from './components/terminal/TerminalPane'
-import { isMod, modLabel } from './lib/keys'
+import { isMod, isPaneNav, modLabel } from './lib/keys'
 import { matchWindowCommand } from './lib/keybindings'
 import { themeById } from './lib/themes'
 import {
@@ -267,6 +267,34 @@ export default function App(): ReactElement {
     if (s?.id) window.api.pty.write(s.id, data)
   }, [])
 
+  // Cmd/Ctrl+Option+Arrow walks focus between panes of the active tab, treating
+  // them as the ceil(√n)-column grid SplitLayout renders: left/right move within
+  // a row, up/down jump a row. Left/right flip in RTL, like tab navigation.
+  const focusPaneInDirection = useCallback((arrow: string): void => {
+    const ws = workspaceRef.current
+    const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
+    if (!tab || tab.sessions.length < 2) return
+    const n = tab.sessions.length
+    const cols = Math.max(1, Math.ceil(Math.sqrt(n)))
+    const idx = tab.sessions.findIndex((s) => s.key === tab.activeSession)
+    if (idx < 0) return
+    const col = idx % cols
+    let dir = arrow
+    if (document.documentElement.dir === 'rtl') {
+      if (dir === 'arrowleft') dir = 'arrowright'
+      else if (dir === 'arrowright') dir = 'arrowleft'
+    }
+    let target = -1
+    if (dir === 'arrowleft' && col > 0) target = idx - 1
+    else if (dir === 'arrowright' && col < cols - 1 && idx + 1 < n) target = idx + 1
+    else if (dir === 'arrowup' && idx - cols >= 0) target = idx - cols
+    else if (dir === 'arrowdown' && idx + cols < n) target = idx + cols
+    if (target >= 0) {
+      dispatch({ type: 'focus-session', tabId: tab.id, sessionKey: tab.sessions[target].key })
+      setFocusSignal((s) => s + 1)
+    }
+  }, [])
+
   /** Resolve the cwd of the currently focused pane (for new-tab / split). */
   const getActiveCwd = useCallback(async (): Promise<string | undefined> => {
     const ws = workspaceRef.current
@@ -295,9 +323,19 @@ export default function App(): ReactElement {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.repeat || !isMod(event)) return
-      const key = event.key.toLowerCase()
+      if (event.repeat) return
       const navBlocked = paletteOpenRef.current || !!document.querySelector('.modal-overlay')
+
+      // Move focus between split panes (mod+Option+Arrow). A fixed gesture, not
+      // a rebindable command — the keybinding system excludes Alt by design.
+      if (isPaneNav(event)) {
+        event.preventDefault()
+        if (!navBlocked) focusPaneInDirection(event.key.toLowerCase())
+        return
+      }
+
+      if (!isMod(event)) return
+      const key = event.key.toLowerCase()
 
       // Fixed tab navigation (not rebindable): Mod+1..9 jumps by index, and the
       // arrow keys walk prev/next — flipped in RTL since the visual order mirrors.
@@ -376,7 +414,7 @@ export default function App(): ReactElement {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [closeTab, closePane, getActiveCwd, requestNewItem])
+  }, [closeTab, closePane, getActiveCwd, requestNewItem, focusPaneInDirection])
 
   const closePalette = useCallback(() => {
     setPaletteOpen(false)

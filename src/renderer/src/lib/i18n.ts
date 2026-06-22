@@ -62,6 +62,7 @@ const AR: Record<string, string> = {
   'shortcut.shortcuts': 'عرض اختصارات لوحة المفاتيح',
   'shortcut.jumpTab': 'الانتقال إلى التبويب 1–9',
   'shortcut.prevNextTab': 'التبويب السابق / التالي',
+  'shortcut.movePane': 'التنقل بين الأجزاء المقسّمة',
   // export picker
   'export.title': 'تصدير المكتبة',
   'export.selectAll': 'تحديد الكل',

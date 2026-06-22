@@ -7,7 +7,7 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { WebglAddon } from '@xterm/addon-webgl'
 import '@xterm/xterm/css/xterm.css'
 import '../../library.css'
-import { isMod } from '../../lib/keys'
+import { isMod, isPaneNav } from '../../lib/keys'
 import { commandMatches, isWindowShortcutEvent } from '../../lib/keybindings'
 import { themeById } from '../../lib/themes'
 import { addSessionCommand } from '../../lib/persist'
@@ -110,6 +110,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
 
     term.attachCustomKeyEventHandler((event) => {
+      // Pane navigation (mod+Option+Arrow) must bubble to the window handler,
+      // not reach the shell — let it through without xterm consuming it.
+      if (event.type === 'keydown' && isPaneNav(event)) return false
       if (event.type !== 'keydown' || !isMod(event)) return true
       const kb = settingsRef.current.keybindings
       // Find / save are caught here (gap 5) before they reach the shell.

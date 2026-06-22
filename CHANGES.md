@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.13.0 — 2026-06-22
+
+### Added
+- **Move between split panes from the keyboard** with ⌘/Ctrl + Option/Alt +
+  arrow keys — left/right within a row, up/down across rows. (The shell's own
+  Option+Arrow word-jump is left untouched.)
+- **Resize split panes** by dragging the divider between them — horizontally or
+  vertically. Sizes reset to equal when you add or remove a pane.
+
 ## 0.12.0 — 2026-06-22
 
 ### Added

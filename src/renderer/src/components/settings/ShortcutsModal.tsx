@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { modLabel } from '../../lib/keys'
+import { altLabel, modLabel } from '../../lib/keys'
 import { COMMANDS, effectiveBinding, formatBinding } from '../../lib/keybindings'
 import { useSettings } from '../../hooks/useSettings'
 import { useEscapeKey } from '../../hooks/useEscapeKey'
@@ -13,6 +13,7 @@ import '../../library.css'
  * elsewhere; tab-by-number and arrow navigation are fixed and listed separately.
  */
 const mod = modLabel
+const alt = altLabel
 
 interface Shortcut {
   keys: string
@@ -24,6 +25,7 @@ const MOUSE: Shortcut[] = [
   { keys: 'Drag a tab', action: 'Reorder tabs' },
   { keys: 'Middle-click a tab', action: 'Close that tab' },
   { keys: 'Hover a split pane → ×', action: 'Close just that pane' },
+  { keys: 'Drag a divider between panes', action: 'Resize the panes either side' },
   { keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' }
 ]
 
@@ -39,7 +41,8 @@ export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactE
   }))
   const navigation: Shortcut[] = [
     { keys: `${mod}1 – ${mod}9`, action: t('shortcut.jumpTab', 'Jump to tab 1–9') },
-    { keys: `${mod}←  /  ${mod}→`, action: t('shortcut.prevNextTab', 'Previous / next tab') }
+    { keys: `${mod}←  /  ${mod}→`, action: t('shortcut.prevNextTab', 'Previous / next tab') },
+    { keys: `${mod}${alt}←↑↓→`, action: t('shortcut.movePane', 'Move between split panes') }
   ]
 
   return (
