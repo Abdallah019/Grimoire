@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.28.1 — 2026-12-10
+
+### Fixed
+- **macOS: a window last closed maximized always reappears.** Restoring the
+  maximized state (0.25.0) relied on maximizing to show the window, which
+  Windows does but macOS may not.
+
 ## 0.28.0 — 2026-12-10
 
 ### Added

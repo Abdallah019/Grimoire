@@ -221,7 +221,12 @@ async function buildWindow(): Promise<void> {
     }
   })
   trustedSenders.add(win.webContents)
-  if (maximized) win.maximize()
+  if (maximized) {
+    win.maximize()
+    // Windows shows a window as it maximizes; macOS may not — never leave the
+    // app running with its only window hidden.
+    if (!win.isVisible()) win.show()
+  }
   trackWindowState(win)
   // A bell flashes the taskbar/dock icon (WindowAttention); stop once seen.
   win.on('focus', () => win.flashFrame(false))
