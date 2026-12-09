@@ -120,7 +120,13 @@ const api: RendererApi = {
   },
   app: {
     uninstall: () => ipcRenderer.invoke(IPC.AppUninstall),
-    getVersion: () => ipcRenderer.invoke(IPC.AppVersion)
+    getVersion: () => ipcRenderer.invoke(IPC.AppVersion),
+    takeOpenFolder: () => ipcRenderer.invoke(IPC.OpenFolderTake),
+    onOpenFolder: (listener) => subscribe<[]>(IPC.OpenFolder, listener)
+  },
+  explorerMenu: {
+    get: () => ipcRenderer.invoke(IPC.ExplorerMenuGet),
+    set: (enabled) => ipcRenderer.invoke(IPC.ExplorerMenuSet, enabled)
   },
   window: {
     onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener),

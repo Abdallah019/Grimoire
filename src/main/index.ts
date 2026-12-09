@@ -19,6 +19,8 @@ import * as settings from './settings'
 import * as usage from './usage'
 import * as values from './values'
 import { loadWindowState, trackWindowState } from './windowState'
+import { getExplorerMenu, setExplorerMenu } from './explorerMenu'
+import { openFolderFromArgv } from './openFolderArg'
 
 const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
@@ -68,6 +70,23 @@ function migrateLegacyUserData(): void {
   }
 }
 migrateLegacyUserData()
+
+/** `dir` if it is an existing directory, else ''. */
+function existingDirOrEmpty(dir: string): string {
+  if (!dir) return ''
+  try {
+    return statSync(dir).isDirectory() ? dir : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * A folder to open in a new tab, asked for with `--open-folder` (File
+ * Explorer's "Open in Grimoire", see explorerMenu.ts) — at launch, or by a
+ * second launch. It waits here until the renderer takes it (OpenFolderTake).
+ */
+let pendingOpenFolder = existingDirOrEmpty(openFolderFromArgv(process.argv))
 
 // Generous: a confirmed paste arrives as ONE write, so this must comfortably
 // exceed any realistic paste while still bounding a runaway sender.
@@ -354,6 +373,15 @@ function registerIpc(): void {
 
   handle(IPC.AppVersion, () => app.getVersion())
 
+  // File Explorer's "Open in Grimoire": the folder waiting to open, taken once.
+  handle(IPC.OpenFolderTake, () => {
+    const dir = pendingOpenFolder
+    pendingOpenFolder = ''
+    return dir
+  })
+  handle(IPC.ExplorerMenuGet, () => getExplorerMenu())
+  handle(IPC.ExplorerMenuSet, (_event, enabled) => setExplorerMenu(enabled === true))
+
   handle(IPC.ValuesGet, (_event, itemId) => values.getValues(itemId as string))
   handle(IPC.ValuesRecordUse, (_event, itemId, used) =>
     values.recordUse(itemId as string, used as Record<string, string>)
@@ -564,12 +592,16 @@ function buildMenu(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    // "Open in Grimoire" from File Explorer while Grimoire is running.
+    const dir = existingDirOrEmpty(openFolderFromArgv(argv))
+    if (dir) pendingOpenFolder = dir
     const win = BrowserWindow.getAllWindows()[0]
     if (win) {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
+      if (dir) win.webContents.send(IPC.OpenFolder)
     } else if (startupDone) {
       // Before startup finishes (e.g. the first-run library dialog is still
       // open) there are no IPC handlers yet; that window is coming anyway.

@@ -5,6 +5,16 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.27.0 — 2026-12-10
+
+### Added
+- **"Open in Grimoire" in File Explorer.** Turn it on in Settings, then
+  right-click a folder, the empty space inside one, or a drive and choose
+  **Open in Grimoire**: a tab opens right there — in the running Grimoire if
+  it's open, or in a new one (replacing the usual empty home-folder tab).
+  Uninstalling removes the menu entry; updating keeps it. On Windows 11 it's
+  under *Show more options*.
+
 ## 0.26.1 — 2026-12-10
 
 ### Changed

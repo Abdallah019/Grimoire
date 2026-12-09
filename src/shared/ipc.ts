@@ -133,5 +133,16 @@ export const IPC = {
   // send: () — bring this window to the front (clicking a bell notification)
   WindowFocus: 'window:focus',
   // send: () — flash the taskbar/dock icon if the window isn't focused (a bell)
-  WindowAttention: 'window:attention'
+  WindowAttention: 'window:attention',
+  // invoke: () => string  (a folder Grimoire was launched to open via
+  // `--open-folder` — File Explorer's "Open in Grimoire" — or ''; consumed)
+  OpenFolderTake: 'app:takeOpenFolder',
+  // event: () — "Open in Grimoire" while running: call OpenFolderTake now. (A
+  // ping, not the path, so a renderer still loading can't miss it: the folder
+  // waits in main until taken, once.)
+  OpenFolder: 'app:openFolder',
+  // invoke: () => 'on' | 'off' | 'unsupported'  (File Explorer right-click entry)
+  ExplorerMenuGet: 'explorerMenu:get',
+  // invoke: (enabled: boolean) => 'on' | 'off' | 'unsupported'
+  ExplorerMenuSet: 'explorerMenu:set'
 } as const

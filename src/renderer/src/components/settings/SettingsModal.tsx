@@ -27,6 +27,10 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const [libraryPath, setLibraryPath] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [appVersion, setAppVersion] = useState('')
+  // File Explorer's "Open in Grimoire" entry (Windows; installed app only).
+  const [explorerMenuState, setExplorerMenuState] = useState<'on' | 'off' | 'unsupported'>(
+    'unsupported'
+  )
 
   // Trash panel state (gap 31)
   const [trashOpen, setTrashOpen] = useState(false)
@@ -71,6 +75,7 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
     void window.api.app.getVersion().then(setAppVersion)
+    if (window.api.platform === 'win32') void window.api.explorerMenu.get().then(setExplorerMenuState)
   }, [])
 
   useEffect(() => {
@@ -430,6 +435,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           />
           <span>Reopen tabs &amp; connections on launch</span>
         </label>
+        {window.api.platform === 'win32' && (
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={explorerMenuState === 'on'}
+              disabled={explorerMenuState === 'unsupported'}
+              onChange={(e) =>
+                void window.api.explorerMenu.set(e.target.checked).then(setExplorerMenuState)
+              }
+            />
+            <span>
+              {t('settings.explorerMenu', 'Add “Open in Grimoire” to File Explorer’s right-click menu')}
+              {explorerMenuState === 'unsupported' &&
+                ` (${t('settings.explorerMenuInstalledOnly', 'installed app only')})`}
+            </span>
+          </label>
+        )}
         <p className="settings-hint">
           Snippets and pastes are typed into the terminal — you press Enter yourself to
           run them. Multi-line pastes always ask first.

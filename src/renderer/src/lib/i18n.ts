@@ -18,6 +18,8 @@ const AR: Record<string, string> = {
   'notice.noTerminal': 'لا توجد طرفية مفتوحة — اضغط {key}T لفتح واحدة',
   'notice.editorNoFolder': 'يعمل «فتح في VS Code» في ألسنة الطرفية المحلية — مجلد هذا اللسان غير معروف.',
   'notice.editorFailed': 'تعذّر فتح VS Code — هل هو مثبّت؟',
+  'settings.explorerMenu': 'إضافة «فتح في Grimoire» إلى قائمة النقر بزر الماوس الأيمن في مستكشف الملفات',
+  'settings.explorerMenuInstalledOnly': 'في التطبيق المثبّت فقط',
   'settings.showInFinder': 'إظهار في Finder',
   'settings.showInExplorer': 'إظهار في المستكشف',
   'settings.showFolder': 'إظهار المجلد',

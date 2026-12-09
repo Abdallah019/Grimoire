@@ -168,6 +168,28 @@ export default function App(): ReactElement {
 
   const { tabs, activeTabId } = workspace
 
+  // File Explorer's "Open in Grimoire" (Windows): open a tab in that folder —
+  // the one Grimoire was launched for, and any asked for while it's running.
+  // Main keeps the folder until taken, so the startup take and the ping can't
+  // both get it.
+  useEffect(() => {
+    const openPending = (atStartup: boolean): void => {
+      void window.api.app.takeOpenFolder().then((dir) => {
+        if (!dir) return
+        // Launched for a folder: that tab replaces the usual plain home-folder
+        // tab rather than opening beside it (only a lone, untouched shell tab).
+        const tabsNow = workspaceRef.current.tabs
+        const lone = atStartup && tabsNow.length === 1 ? tabsNow[0] : undefined
+        const s = lone?.sessions.length === 1 ? lone.sessions[0] : undefined
+        const plain = lone && s && !lone.customTitle && !s.customTitle && !s.sshHost && !s.cwd && !s.shell
+        dispatch({ type: 'new-tab', cwd: dir })
+        if (plain) dispatch({ type: 'close-tab', tabId: lone.id })
+      })
+    }
+    openPending(true)
+    return window.api.app.onOpenFolder(() => openPending(false))
+  }, [])
+
   // What the focused pane is running, for the topbar indicator: the host for a
   // connection, else its shell. A shell missing from main's list (none chosen,
   // or since uninstalled) runs the default, which main lists first.

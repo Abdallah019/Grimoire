@@ -153,6 +153,15 @@ export interface RendererApi {
     uninstall(): Promise<void>
     /** Returns the Electron app version string (e.g. "0.3.0"). */
     getVersion(): Promise<string>
+    /** A folder to open in a new tab (File Explorer's "Open in Grimoire"), or ''. Consumes it. */
+    takeOpenFolder(): Promise<string>
+    /** Fires when "Open in Grimoire" is used while running — then call takeOpenFolder. */
+    onOpenFolder(listener: () => void): () => void
+  }
+  /** File Explorer's "Open in Grimoire" right-click entry (Windows, installed app only). */
+  explorerMenu: {
+    get(): Promise<'on' | 'off' | 'unsupported'>
+    set(enabled: boolean): Promise<'on' | 'off' | 'unsupported'>
   }
   window: {
     /** Subscribe to OS full-screen enter/leave (fires once on load). Returns unsubscribe. */
