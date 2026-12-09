@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.3 — 2026-12-09
+
+### Fixed
+- **Windows: saves no longer fail at random.** When antivirus, Windows Search or
+  a sync app briefly held a file open, saving a snippet, a setting or an export
+  could fail with a permission error. Grimoire now waits a moment and retries,
+  so the save goes through.
+
 ## 0.18.2 — 2026-12-09
 
 ### Fixed
