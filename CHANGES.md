@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.4 — 2026-12-09
+
+### Fixed
+- **Windows: Settings → "Uninstall Grimoire…" now really uninstalls.** It used
+  to delete your data but leave the app installed — still in the Start menu,
+  on the desktop and in Windows' Apps list — because a running app can't move
+  its own folder to the Recycle Bin. It now hands over to the Windows
+  uninstaller, which removes the app, its shortcuts and its Apps entry.
+
 ## 0.18.3 — 2026-12-09
 
 ### Fixed

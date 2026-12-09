@@ -352,12 +352,48 @@ function registerIpc(): void {
 }
 
 /**
+ * The NSIS uninstaller electron-builder places next to Grimoire.exe, or null
+ * when there is none (dev builds, other platforms, a hand-copied folder).
+ */
+function windowsUninstallerPath(): string | null {
+  if (process.platform !== 'win32' || !app.isPackaged) return null
+  const exe = join(dirname(app.getPath('exe')), `Uninstall ${app.getName()}.exe`)
+  return existsSync(exe) ? exe : null
+}
+
+/**
+ * Launch the Windows uninstaller silently (/S) and resolve once it started.
+ * It copies itself to %TEMP% first, waits for (or closes) Grimoire, then
+ * removes the program folder, the Start-menu/desktop shortcuts, the "Apps"
+ * entry, and %APPDATA%\Grimoire (deleteAppDataOnUninstall).
+ */
+function startWindowsUninstaller(exe: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(exe, ['/S'], { detached: true, stdio: 'ignore' })
+      child.once('error', () => resolve(false))
+      child.once('spawn', () => {
+        child.unref()
+        resolve(true)
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
+/**
  * Full uninstall: macOS has no hook when an app is trashed, so the cleanup
  * the OS can't do lives here — wipe all data, trash the bundle, quit.
+ *
+ * Windows can't trash the folder of a running app (its files are in use), and
+ * doing so would orphan the shortcuts and the "Apps" entry anyway — so there
+ * the data is wiped here and the real uninstaller removes the app itself.
  */
 async function uninstall(win: BrowserWindow | null): Promise<void> {
   const libRoot = library.location()
   const userData = app.getPath('userData')
+  const windowsUninstaller = windowsUninstallerPath()
   const options = {
     type: 'warning' as const,
     buttons: ['Cancel', 'Delete Everything'],
@@ -368,7 +404,9 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
       'This permanently deletes:\n' +
       `• your library — ${libRoot}\n` +
       '• settings, usage history, and caches\n' +
-      '• the app itself (moved to Trash)\n\n' +
+      (windowsUninstaller
+        ? '• the app itself (removed by the Windows uninstaller)\n\n'
+        : '• the app itself (moved to Trash)\n\n') +
       'This cannot be undone. Tip: use "Export all" first if you might want your library back.'
   }
   const { response } = win
@@ -378,8 +416,23 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
 
   ptys.killAll()
   // Data first (library may live outside userData if a custom folder was chosen).
+  // On Windows some userData files stay locked while the app runs; whatever is
+  // left, the uninstaller deletes once Grimoire has exited.
   await rm(libRoot, { recursive: true, force: true }).catch(() => undefined)
   await rm(userData, { recursive: true, force: true }).catch(() => undefined)
+  if (windowsUninstaller) {
+    if (!(await startWindowsUninstaller(windowsUninstaller))) {
+      await dialog.showMessageBox({
+        type: 'error',
+        message: "Couldn't start the Windows uninstaller",
+        detail:
+          'Your data has been deleted. To remove the app itself, open Windows Settings → Apps, ' +
+          'select Grimoire, and choose Uninstall.'
+      })
+    }
+    app.quit()
+    return
+  }
   if (process.platform === 'darwin') {
     const name = app.getName()
     await rm(join(homedir(), 'Library', 'Caches', name), { recursive: true, force: true }).catch(
