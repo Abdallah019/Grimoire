@@ -3,22 +3,22 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 
-// Windows refuses to replace a file that another process has open — an
-// antivirus scan of the file we just wrote, the search indexer, a sync client —
-// failing the rename with EPERM/EACCES/EBUSY even though it would succeed a
-// moment later. Retry those briefly (~3s in all), on Windows only; anywhere
-// else they are real permission errors and surface at once.
+// Windows refuses to replace or delete a file that another process has open —
+// an antivirus scan of the file we just wrote, the search indexer, a sync
+// client — failing with EPERM/EACCES/EBUSY even though the same call would
+// succeed a moment later. Retry those briefly (~3s in all), on Windows only;
+// anywhere else they are real permission errors and surface at once.
 const WINDOWS_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const RENAME_RETRY_DELAYS_MS = [20, 50, 100, 200, 400, 800, 1500]
+const LOCK_RETRY_DELAYS_MS = [20, 50, 100, 200, 400, 800, 1500]
 
-async function renameWithRetry(from: string, to: string): Promise<void> {
+/** Run a file operation, retrying it while Windows reports the file as locked. */
+export async function retryWhileLocked<T>(op: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      await rename(from, to)
-      return
+      return await op()
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code
-      const delay = RENAME_RETRY_DELAYS_MS[attempt]
+      const delay = LOCK_RETRY_DELAYS_MS[attempt]
       const retryable = process.platform === 'win32' && !!code && WINDOWS_LOCK_CODES.has(code)
       if (!retryable || delay === undefined) throw err
       await new Promise((resolve) => setTimeout(resolve, delay))
@@ -35,7 +35,7 @@ export async function atomicWrite(file: string, contents: string): Promise<void>
   const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
   try {
     await writeFile(tmp, contents, 'utf8')
-    await renameWithRetry(tmp, file)
+    await retryWhileLocked(() => rename(tmp, file))
   } catch (err) {
     // Don't leave a stray temp file behind when the save fails for good.
     await rm(tmp, { force: true }).catch(() => undefined)

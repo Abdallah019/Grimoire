@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.20.3 — 2026-12-10
+
+### Fixed
+- **Windows: deleting a snippet, runbook or connection no longer fails at
+  random.** Like saving (fixed in 0.18.3), a delete could fail when antivirus
+  or Windows Search briefly held the file open; it now waits a moment and
+  retries.
+
 ## 0.20.2 — 2026-12-10
 
 ### Fixed
