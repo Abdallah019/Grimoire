@@ -9,7 +9,13 @@ import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { PtyCreateOptions } from '../shared/types'
-import { CwdTracker, windowsShellKind, windowsShellLaunch, windowsShells } from './windowsShell'
+import {
+  CwdTracker,
+  windowsShellKind,
+  windowsShellLaunch,
+  windowsShellTitle,
+  windowsShells
+} from './windowsShell'
 import type { WindowsShellKind } from './windowsShell'
 
 function defaultShell(): string {
@@ -244,13 +250,27 @@ export class PtyManager {
     })
 
     // Poll the foreground process name so tabs can show "vim", "npm", "ssh"…
-    // even when the shell never emits OSC title sequences.
+    // even when the shell never emits OSC title sequences. Not on Windows:
+    // node-pty can't see a Windows pty's foreground process (its `process` is
+    // only the terminal name, "xterm-256color"), so there the tab is named
+    // after the shell once instead — any title the shell or a program sets
+    // itself (OSC 0/2) still replaces it.
+    const pollTitles = process.platform !== 'win32'
+    if (!pollTitles) {
+      const title = opts.sshHost ? 'ssh' : windowsShellTitle(localShell)
+      // Deferred past this call's return, so the renderer is already
+      // subscribed to titles for this pty when it arrives.
+      setImmediate(() => {
+        if (!sender.isDestroyed()) sender.send(IPC.PtyTitle, id, title)
+      })
+    }
     let lastTitle = ''
     const timer = setInterval(() => {
       if (sender.isDestroyed()) {
         this.kill(id)
         return
       }
+      if (!pollTitles) return
       try {
         const title = proc.process
         if (title && title !== lastTitle) {

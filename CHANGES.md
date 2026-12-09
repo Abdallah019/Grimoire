@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.20.1 — 2026-12-09
+
+### Fixed
+- **Windows: tabs no longer get named "xterm-256color".** A second or so after
+  opening, every PowerShell and `cmd` tab was renamed to that meaningless text.
+  Tabs are now named after their shell — `powershell`, `cmd`, `pwsh`, `bash`,
+  `ssh`, or the WSL distro — and a title the shell or a program sets itself
+  still replaces it.
+
 ## 0.20.0 — 2026-12-09
 
 ### Added

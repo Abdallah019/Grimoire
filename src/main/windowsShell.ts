@@ -31,6 +31,15 @@ export function windowsShellKind(shell: string): WindowsShellKind {
   return 'other'
 }
 
+/**
+ * A tab title for a Windows shell-list entry, in the style of the macOS/Linux
+ * process-name titles: powershell, pwsh, cmd, bash, or the WSL distro's name.
+ */
+export function windowsShellTitle(shell: string): string {
+  if (shell.startsWith(WSL_PREFIX)) return shell.slice(WSL_PREFIX.length)
+  return win32.basename(shell).replace(/\.exe$/i, '').toLowerCase()
+}
+
 /** Directories on PATH, unquoted. */
 function pathDirs(): string[] {
   return (process.env.PATH ?? '')
