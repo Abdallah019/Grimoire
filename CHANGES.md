@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.1 — 2026-12-09
+
+### Fixed
+- **Windows: no more stray "Edit / Window" menu bar** across the top of the
+  window. None of its items did anything on Windows (copy/paste and the other
+  editing keys work without it), so it was just clutter above the tabs.
+
 ## 0.18.0 — 2026-07-31
 
 ### Fixed

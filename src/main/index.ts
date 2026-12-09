@@ -394,8 +394,18 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
  * Minimal application menu: keeps clipboard/quit working (macOS requires the
  * roles for Cmd+C/V), drops Reload/DevTools in production, and deliberately
  * omits the Close Window role — Cmd+W is the renderer's close-tab shortcut.
+ *
+ * Packaged Windows gets no menu at all. There an application menu is drawn as
+ * a bar across the top of the window, and every item in it is inert: Chromium
+ * handles Ctrl+C/V/X/A/Z natively in text fields, the terminal consumes those
+ * keys before a menu accelerator could fire, and zoom/front are macOS-only.
+ * The bar would be pure clutter. Dev builds keep it for View → Reload/DevTools.
  */
 function buildMenu(): void {
+  if (process.platform === 'win32' && app.isPackaged) {
+    Menu.setApplicationMenu(null)
+    return
+  }
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     { role: 'editMenu' },
