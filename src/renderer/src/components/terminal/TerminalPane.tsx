@@ -34,7 +34,8 @@ interface TerminalPaneProps {
   /** Bumped by App when DOM focus should return to this pane (if focused). */
   focusSignal: number
   onFocus(): void
-  onPtyCreated(ptyId: string): void
+  /** shell: the shell main actually launched (undefined for ssh). */
+  onPtyCreated(ptyId: string, shell: string | undefined): void
   onExited(): void
   /** Foreground process name or OSC title — App shows it on the tab. */
   onTitle(title: string): void
@@ -308,7 +309,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         cwd: propsRef.current.session.cwd,
         shell: propsRef.current.session.shell
       })
-      .then((ptyId) => {
+      .then(({ id: ptyId, shell: launchedShell }) => {
         if (disposed) {
           // Effect was cleaned up (e.g. StrictMode double-mount) before the
           // pty id arrived; reap it so no orphan shell survives.
@@ -323,7 +324,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         if (term.cols !== startSize.cols || term.rows !== startSize.rows) {
           window.api.pty.resize(ptyId, term.cols, term.rows)
         }
-        propsRef.current.onPtyCreated(ptyId)
+        propsRef.current.onPtyCreated(ptyId, launchedShell)
         propsRef.current.registerTyper((text) => {
           // Multi-line text would execute line-by-line — confirm it first,
           // exactly like a paste (ADR 0002 transparency).

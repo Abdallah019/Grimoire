@@ -71,7 +71,7 @@ export type WorkspaceAction =
   | { type: 'rename-session'; sessionKey: string; title: string }
   | { type: 'split-active-tab'; cwd?: string }
   | { type: 'focus-session'; tabId: string; sessionKey: string }
-  | { type: 'pty-created'; sessionKey: string; ptyId: string }
+  | { type: 'pty-created'; sessionKey: string; ptyId: string; shell?: string }
   | { type: 'session-exited'; sessionKey: string }
   | { type: 'session-title'; sessionKey: string; title: string }
   | { type: 'tab-activity'; tabId: string }
@@ -345,8 +345,12 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           t.sessions.some((s) => s.key === action.sessionKey)
             ? {
                 ...t,
+                // A session opened with "the default shell" records which one
+                // that was, so its label and a later restore stay true to it.
                 sessions: t.sessions.map((s) =>
-                  s.key === action.sessionKey ? { ...s, id: action.ptyId } : s
+                  s.key === action.sessionKey
+                    ? { ...s, id: action.ptyId, shell: s.shell ?? action.shell }
+                    : s
                 )
               }
             : t

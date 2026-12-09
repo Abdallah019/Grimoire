@@ -5,6 +5,7 @@ import type {
   LibraryKind,
   LibraryItemMap,
   PtyCreateOptions,
+  PtyCreated,
   RunLogEntry,
   UsageMap,
   WindowsPtyInfo
@@ -44,7 +45,7 @@ export interface RendererApi {
   /** xterm's `windowsPty` option for this machine; undefined off Windows. */
   windowsPty: WindowsPtyInfo | undefined
   pty: {
-    create(opts: PtyCreateOptions): Promise<string>
+    create(opts: PtyCreateOptions): Promise<PtyCreated>
     write(id: string, data: string): void
     resize(id: string, cols: number, rows: number): void
     kill(id: string): void

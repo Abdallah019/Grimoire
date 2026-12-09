@@ -4,7 +4,7 @@
  * Event channels push main → renderer via webContents.send.
  */
 export const IPC = {
-  // invoke: (opts: PtyCreateOptions) => string (pty id)
+  // invoke: (opts: PtyCreateOptions) => PtyCreated (pty id + the shell it ran)
   PtyCreate: 'pty:create',
   // send: (id: string, data: string)
   PtyWrite: 'pty:write',

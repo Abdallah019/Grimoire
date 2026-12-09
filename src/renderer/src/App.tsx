@@ -181,7 +181,7 @@ export default function App(): ReactElement {
         const tabsNow = workspaceRef.current.tabs
         const lone = atStartup && tabsNow.length === 1 ? tabsNow[0] : undefined
         const s = lone?.sessions.length === 1 ? lone.sessions[0] : undefined
-        const plain = lone && s && !lone.customTitle && !s.customTitle && !s.sshHost && !s.cwd && !s.shell
+        const plain = lone && s && !lone.customTitle && !s.customTitle && !s.sshHost && !s.cwd
         dispatch({ type: 'new-tab', cwd: dir })
         if (plain) dispatch({ type: 'close-tab', tabId: lone.id })
       })
@@ -604,8 +604,8 @@ export default function App(): ReactElement {
                     onFocus={() =>
                       dispatch({ type: 'focus-session', tabId: tab.id, sessionKey: session.key })
                     }
-                    onPtyCreated={(ptyId) =>
-                      dispatch({ type: 'pty-created', sessionKey: session.key, ptyId })
+                    onPtyCreated={(ptyId, shell) =>
+                      dispatch({ type: 'pty-created', sessionKey: session.key, ptyId, shell })
                     }
                     onExited={() => {
                       typersRef.current.delete(session.key)

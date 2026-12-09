@@ -242,6 +242,13 @@ export function decodeWindowsPtyArg(argv: readonly string[]): WindowsPtyInfo | u
  */
 export const SSH_NOT_FOUND_ERROR = 'grimoire:ssh-not-found'
 
+/** What pty:create returns: the pty id, and for a local shell which one it ran. */
+export interface PtyCreated {
+  id: string
+  /** The shell-list entry actually launched (the default when none was asked for); undefined for ssh. */
+  shell?: string
+}
+
 export interface PtyCreateOptions {
   cols: number
   rows: number

@@ -9,7 +9,7 @@ import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import { SSH_NOT_FOUND_ERROR } from '../shared/types'
-import type { PtyCreateOptions } from '../shared/types'
+import type { PtyCreateOptions, PtyCreated } from '../shared/types'
 import {
   CwdTracker,
   findWindowsSsh,
@@ -167,7 +167,7 @@ export class PtyManager {
   /** Windows: the folder each local PowerShell/cmd pty last reported. */
   private readonly cwdTrackers = new Map<string, CwdTracker>()
 
-  create(opts: PtyCreateOptions, sender: WebContents): string {
+  create(opts: PtyCreateOptions, sender: WebContents): PtyCreated {
     if (opts.sshHost !== undefined) {
       const host = opts.sshHost.trim()
       // Connection files are importable; a host starting with "-" would be
@@ -288,7 +288,10 @@ export class PtyManager {
       }
     }, 1500)
     this.titleTimers.set(id, timer)
-    return id
+    // Report the shell actually launched, so a tab opened with "the default"
+    // keeps naming (and, when restored, relaunching) that shell even if the
+    // default changes later.
+    return { id, shell: opts.sshHost ? undefined : localShell }
   }
 
   private clearTitleTimer(id: string): void {

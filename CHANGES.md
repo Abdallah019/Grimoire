@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.27.2 — 2026-12-10
+
+### Fixed
+- **Tabs remember which shell they run.** A tab opened with the default shell
+  now records which shell that was, so the top-bar label stays right and a
+  restored tab reopens in the same shell — and Ctrl+K picks the right way to
+  clear a Command Prompt tab even when it's your default.
+
 ## 0.27.1 — 2026-12-10
 
 ### Changed
