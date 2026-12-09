@@ -90,6 +90,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
     let disposed = false
     let exited = false
+    // When this pane last raised a bell notification (throttle, see onBell).
+    let lastBellNotice = 0
 
     const term = new Terminal({
       allowProposedApi: true,
@@ -208,17 +210,32 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         const sel = term.getSelection()
         if (sel) void window.api.clipboard.write(sel)
       }),
-      // A bell in a background tab is a finished/attention signal (gap 3).
+      // A bell is a "finished / needs you" signal (gap 3) — Claude Code rings
+      // it when it's done or waiting for input. Notify when it would otherwise
+      // be missed: the tab is in the background, or Grimoire itself isn't the
+      // focused window (then the taskbar icon flashes too). At most one per
+      // pane every 10 s, so a chatty program can't flood. Clicking the
+      // notification brings Grimoire forward on this pane.
       term.onBell(() => {
-        if (!propsRef.current.tabActive && typeof Notification !== 'undefined') {
-          try {
-            // Local OS notification only — no network (ADR 0003).
-            new Notification('Grimoire', {
-              body: `Activity in ${propsRef.current.session.sshHost ?? 'a background tab'}`
-            })
-          } catch {
-            // notifications unavailable — ignore
+        const away = !propsRef.current.tabActive || !document.hasFocus()
+        if (!away) return
+        if (!document.hasFocus()) window.api.window.requestAttention()
+        const now = Date.now()
+        if (typeof Notification === 'undefined' || now - lastBellNotice < 10_000) return
+        lastBellNotice = now
+        try {
+          const session = propsRef.current.session
+          const name = session.customTitle || session.title || session.sshHost || 'Grimoire'
+          // Local OS notification only — no network (ADR 0003).
+          const notice = new Notification('Grimoire', {
+            body: tRef.current('notify.bell', '{name} needs your attention').replace('{name}', name)
+          })
+          notice.onclick = () => {
+            window.api.window.focus()
+            propsRef.current.onFocus()
           }
+        } catch {
+          // notifications unavailable — ignore
         }
       })
     ]

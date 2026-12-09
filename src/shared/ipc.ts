@@ -129,5 +129,9 @@ export const IPC = {
 
   // event: (isFullScreen: boolean) — pushed on OS full-screen enter/leave and
   // once on load, so the chrome can reclaim the macOS traffic-light padding.
-  WindowFullScreen: 'window:fullScreen'
+  WindowFullScreen: 'window:fullScreen',
+  // send: () — bring this window to the front (clicking a bell notification)
+  WindowFocus: 'window:focus',
+  // send: () — flash the taskbar/dock icon if the window isn't focused (a bell)
+  WindowAttention: 'window:attention'
 } as const

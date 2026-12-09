@@ -14,6 +14,7 @@ const AR: Record<string, string> = {
   'topbar.openInEditor': 'فتح المجلد الحالي في VS Code',
   'topbar.shell': 'يعمل في الجزء المحدد',
   // notices
+  'notify.bell': '{name} يحتاج انتباهك',
   'notice.noTerminal': 'لا توجد طرفية مفتوحة — اضغط {key}T لفتح واحدة',
   'notice.editorNoFolder': 'يعمل «فتح في VS Code» في ألسنة الطرفية المحلية — مجلد هذا اللسان غير معروف.',
   'notice.editorFailed': 'تعذّر فتح VS Code — هل هو مثبّت؟',

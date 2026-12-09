@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.26.0 — 2026-12-10
+
+### Added
+- **Know when Claude Code (or any program) needs you.** When a terminal rings
+  its bell while its tab is in the background *or Grimoire isn't the focused
+  window*, you get a notification naming the tab, and the taskbar icon
+  flashes. Clicking the notification brings Grimoire forward on that pane. At
+  most one notification per pane every 10 seconds.
+
 ## 0.25.2 — 2026-12-10
 
 ### Fixed

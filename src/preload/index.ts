@@ -123,7 +123,13 @@ const api: RendererApi = {
     getVersion: () => ipcRenderer.invoke(IPC.AppVersion)
   },
   window: {
-    onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener)
+    onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener),
+    focus: () => {
+      ipcRenderer.send(IPC.WindowFocus)
+    },
+    requestAttention: () => {
+      ipcRenderer.send(IPC.WindowAttention)
+    }
   }
 }
 

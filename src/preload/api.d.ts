@@ -157,6 +157,10 @@ export interface RendererApi {
   window: {
     /** Subscribe to OS full-screen enter/leave (fires once on load). Returns unsubscribe. */
     onFullScreenChange(listener: (isFullScreen: boolean) => void): () => void
+    /** Bring this window to the front (restoring it if minimized). */
+    focus(): void
+    /** Flash the taskbar/dock icon until the window is focused (no-op if it is). */
+    requestAttention(): void
   }
 }
 

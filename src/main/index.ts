@@ -204,6 +204,8 @@ async function buildWindow(): Promise<void> {
   trustedSenders.add(win.webContents)
   if (maximized) win.maximize()
   trackWindowState(win)
+  // A bell flashes the taskbar/dock icon (WindowAttention); stop once seen.
+  win.on('focus', () => win.flashFrame(false))
 
   // Tell the renderer about OS full-screen so it can reclaim the space reserved
   // for the macOS traffic lights (which are hidden in full screen). The initial
@@ -277,6 +279,18 @@ function registerIpc(): void {
   on(IPC.PtyClear, (_event, id) => {
     if (typeof id !== 'string') return
     ptys.clear(id)
+  })
+  on(IPC.WindowFocus, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
+  on(IPC.WindowAttention, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    // Flashes until the window is focused (Windows stops it by itself then).
+    if (win && !win.isFocused()) win.flashFrame(true)
   })
 
   handle(IPC.LibraryList, (_event, kind) => library.list(kind as LibraryKind))
