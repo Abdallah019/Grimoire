@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.25.2 — 2026-12-10
+
+### Fixed
+- **Launching Grimoire twice in quick succession opens one window**, not two
+  — including while the first-run "where should your library live?" question
+  is still open.
+
 ## 0.25.1 — 2026-12-10
 
 ### Changed

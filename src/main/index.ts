@@ -163,7 +163,21 @@ const windowsPty = conptyPassthroughAvailable()
   ? undefined
   : windowsPtyInfo(process.platform, release())
 
-async function createWindow(): Promise<void> {
+// The window being created, if any. Creating waits for the saved window state,
+// so a second launch (or macOS activate) in that moment must join it, not open
+// a second window.
+let windowCreating: Promise<void> | null = null
+// Set once the library and IPC handlers are ready, i.e. a window can work.
+let startupDone = false
+
+function createWindow(): Promise<void> {
+  windowCreating ??= buildWindow().finally(() => {
+    windowCreating = null
+  })
+  return windowCreating
+}
+
+async function buildWindow(): Promise<void> {
   // Reopen where it was last (size, position, maximized) — see windowState.ts.
   const { bounds, maximized } = await loadWindowState()
   const win = new BrowserWindow({
@@ -542,7 +556,9 @@ if (!app.requestSingleInstanceLock()) {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
-    } else {
+    } else if (startupDone) {
+      // Before startup finishes (e.g. the first-run library dialog is still
+      // open) there are no IPC handlers yet; that window is coming anyway.
       void createWindow()
     }
   })
@@ -609,6 +625,7 @@ if (!app.requestSingleInstanceLock()) {
 
     buildMenu()
     registerIpc()
+    startupDone = true
     void createWindow()
 
     // Gap 5: global summon hotkey — show/hide the window (quake-style toggle).
