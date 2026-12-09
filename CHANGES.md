@@ -5,6 +5,17 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.5 — 2026-12-09
+
+### Fixed
+- **Windows: History picker shows multi-line PowerShell commands whole.** A
+  command typed over several lines used to appear as separate broken pieces
+  ending in a backtick; it is now one entry you can turn into a snippet.
+- **Windows: Git Bash history shows up in the History picker** alongside
+  PowerShell's.
+- **Windows: commands typed in a `cmd` tab are captured without the prompt.**
+  The session history used to record `C:\Users\you>dir` instead of `dir`.
+
 ## 0.18.4 — 2026-12-09
 
 ### Fixed

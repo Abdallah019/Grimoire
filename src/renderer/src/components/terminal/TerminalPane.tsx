@@ -16,6 +16,10 @@ import { useT } from '../../lib/i18n'
 
 /** Strip a shell prompt prefix so the captured text is just the command. */
 function stripPrompt(line: string): string {
+  // cmd.exe's prompt ("C:\Users\me>") has no space before the command, so the
+  // generic rule below would keep the prompt as part of it.
+  const cmd = line.match(/^[A-Za-z]:\\[^>]*>(.*)$/)
+  if (cmd) return cmd[1].trim()
   const m = line.match(/^.*?[#$%>]\s+(.*)$/)
   return (m ? m[1] : line).trim()
 }
