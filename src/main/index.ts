@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -73,13 +73,36 @@ migrateLegacyUserData()
 const MAX_WRITE_BYTES = 8_000_000
 
 /**
+ * VS Code's own executable on Windows: next to the `code.cmd` shim its
+ * installer puts on PATH (<install>\bin\code.cmd → <install>\Code.exe), else
+ * the default per-user or per-machine install folder. Null if not installed.
+ */
+function findVsCodeExe(): string | null {
+  const candidates: string[] = []
+  for (const entry of (process.env.PATH ?? '').split(';')) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1')
+    if (dir && existsSync(join(dir, 'code.cmd'))) candidates.push(join(dir, '..', 'Code.exe'))
+  }
+  const { LOCALAPPDATA, ProgramFiles } = process.env
+  if (LOCALAPPDATA) candidates.push(join(LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe'))
+  if (ProgramFiles) candidates.push(join(ProgramFiles, 'Microsoft VS Code', 'Code.exe'))
+  return candidates.find((exe) => existsSync(exe)) ?? null
+}
+
+/**
  * Open a folder in VS Code. macOS launches the app bundle via `open -a` so we
- * don't depend on the `code` CLI being on PATH; elsewhere we invoke `code`.
- * Local launch only — no network (ADR 0003). Resolves 'opened' once the child
- * spawns and 'failed' if VS Code (or the CLI) isn't found.
+ * don't depend on the `code` CLI being on PATH; Windows launches Code.exe
+ * itself; Linux invokes `code`. Local launch only — no network (ADR 0003).
+ * Resolves 'opened' once the child spawns and 'failed' if VS Code (or the CLI)
+ * isn't found.
  */
 function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
   if (typeof dir !== 'string' || !dir) return Promise.resolve('no-dir')
+  try {
+    if (!statSync(dir).isDirectory()) return Promise.resolve('no-dir')
+  } catch {
+    return Promise.resolve('no-dir')
+  }
   return new Promise((resolve) => {
     let settled = false
     const done = (r: 'opened' | 'failed'): void => {
@@ -94,14 +117,26 @@ function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
         const child = spawn('open', ['-a', 'Visual Studio Code', dir], { stdio: 'ignore' })
         child.once('error', () => done('failed'))
         child.once('exit', (code) => done(code === 0 ? 'opened' : 'failed'))
+      } else if (process.platform === 'win32') {
+        // Start Code.exe directly with the folder, as Explorer's "Open with Code"
+        // does. The `code.cmd` shim would need cmd.exe, which re-parses the
+        // folder name: a space splits it in two, and & or ^ in it would run as
+        // commands. A running VS Code picks the folder up from its second instance.
+        const exe = findVsCodeExe()
+        if (!exe) {
+          done('failed')
+          return
+        }
+        const child = spawn(exe, [dir], { detached: true, stdio: 'ignore' })
+        child.once('error', () => done('failed'))
+        child.once('spawn', () => {
+          child.unref()
+          done('opened')
+        })
       } else {
         // The `code` CLI signals a running instance and detaches; a missing CLI
-        // surfaces as an ENOENT 'error'. Windows needs the shell for the .cmd shim.
-        const child = spawn('code', [dir], {
-          detached: true,
-          stdio: 'ignore',
-          shell: process.platform === 'win32'
-        })
+        // surfaces as an ENOENT 'error'.
+        const child = spawn('code', [dir], { detached: true, stdio: 'ignore' })
         child.once('error', () => done('failed'))
         child.once('spawn', () => {
           child.unref()

@@ -5,6 +5,24 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.19.0 — 2026-12-09
+
+### Added
+- **Windows: Grimoire now follows the folder you're in.** In PowerShell and
+  `cmd` tabs, splitting a pane or opening a new tab starts in the same folder,
+  and the **Open in VS Code** button opens it — both used to do nothing useful
+  on Windows (new panes always started in your home folder). It works the way
+  Windows Terminal does: the prompt quietly reports the folder each time it
+  appears. Your PowerShell profile still loads as before; PowerShell just no
+  longer prints its copyright banner when a tab opens.
+
+### Fixed
+- **Open in VS Code works with any folder name on Windows**, including names
+  with spaces or symbols like `&`, by starting VS Code directly instead of
+  through the command prompt.
+- A tab restored into a folder that has since been deleted now opens in your
+  home folder instead of failing to start.
+
 ## 0.18.6 — 2026-12-09
 
 ### Changed

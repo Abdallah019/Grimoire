@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,6 +9,8 @@ import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { PtyCreateOptions } from '../shared/types'
+import { CwdTracker, POWERSHELL_CWD_HOOK, cmdPromptEnv, windowsShellKind } from './windowsShell'
+import type { WindowsShellKind } from './windowsShell'
 
 function defaultShell(): string {
   if (process.platform === 'win32') return 'powershell.exe'
@@ -91,10 +94,28 @@ export function listShells(): string[] {
  * `node`, `npm`, and friends "command not found" even though a normal terminal
  * (which uses a login shell) finds them. Electron launched from the GUI inherits
  * a minimal PATH, so the login profiles are what repopulate it.
+ *
+ * On Windows, PowerShell gets the prompt hook that reports its folder (see
+ * windowsShell.ts); `-NoExit` keeps it interactive after the hook is set up.
  */
-function defaultShellArgs(): string[] {
-  if (process.platform === 'win32') return []
-  return ['-l']
+function localShellArgs(windowsKind: WindowsShellKind): string[] {
+  if (process.platform !== 'win32') return ['-l']
+  if (windowsKind === 'powershell') return ['-NoExit', '-Command', POWERSHELL_CWD_HOOK]
+  return []
+}
+
+/**
+ * `dir` if it is an existing directory, else undefined. A restored tab may
+ * point at a folder deleted since, and on Windows a pty asked to start in a
+ * missing folder fails outright instead of falling back.
+ */
+function existingDir(dir: string | undefined): string | undefined {
+  if (!dir) return undefined
+  try {
+    return statSync(dir).isDirectory() ? dir : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -136,6 +157,8 @@ export class PtyManager {
   private readonly pidToId = new Map<number, string>()
   /** Track whether a pty is an ssh session (cwd lookup is meaningless for remote). */
   private readonly sshIds = new Set<string>()
+  /** Windows: the folder each local PowerShell/cmd pty last reported. */
+  private readonly cwdTrackers = new Map<string, CwdTracker>()
 
   create(opts: PtyCreateOptions, sender: WebContents): string {
     if (opts.sshHost !== undefined) {
@@ -153,15 +176,18 @@ export class PtyManager {
     const localShell =
       opts.shell && listShells().includes(opts.shell) ? opts.shell : defaultShell()
     const file = opts.sshHost ? 'ssh' : localShell
+    const windowsKind: WindowsShellKind =
+      process.platform === 'win32' && !opts.sshHost ? windowsShellKind(localShell) : 'other'
     const args = opts.sshHost
       ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
-      : defaultShellArgs()
+      : localShellArgs(windowsKind)
+    const baseEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
     const spawnOptions = {
       name: 'xterm-256color',
       cols: opts.cols,
       rows: opts.rows,
-      cwd: opts.cwd || homedir(),
-      env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+      cwd: existingDir(opts.cwd) ?? homedir(),
+      env: windowsKind === 'cmd' ? cmdPromptEnv(baseEnv) : baseEnv
     }
     // `useConptyDll` is still flagged experimental upstream, and a dll that is
     // present but unloadable throws here — a dead pane is a worse outcome than
@@ -181,6 +207,8 @@ export class PtyManager {
     this.ptys.set(id, proc)
     if (opts.sshHost) this.sshIds.add(id)
     if (proc.pid) this.pidToId.set(proc.pid, id)
+    const cwdTracker = windowsKind === 'other' ? undefined : new CwdTracker()
+    if (cwdTracker) this.cwdTrackers.set(id, cwdTracker)
 
     // Closing the window must reap its shells: on macOS the app outlives the
     // window, and will-quit alone would leave ptys + pollers running forever.
@@ -200,6 +228,7 @@ export class PtyManager {
     }
 
     proc.onData((data) => {
+      cwdTracker?.feed(data)
       if (!sender.isDestroyed()) sender.send(IPC.PtyData, id, data)
     })
     proc.onExit(({ exitCode }) => {
@@ -207,6 +236,7 @@ export class PtyManager {
       this.ptys.delete(id)
       if (proc.pid) this.pidToId.delete(proc.pid)
       this.sshIds.delete(id)
+      this.cwdTrackers.delete(id)
       forgetSenderPty()
       if (!sender.isDestroyed()) sender.send(IPC.PtyExit, id, exitCode)
     })
@@ -256,6 +286,7 @@ export class PtyManager {
     this.ptys.delete(id)
     if (proc.pid) this.pidToId.delete(proc.pid)
     this.sshIds.delete(id)
+    this.cwdTrackers.delete(id)
     try {
       proc.kill()
     } catch {
@@ -265,8 +296,10 @@ export class PtyManager {
 
   /**
    * Best-effort: return the current working directory of the shell running under
-   * this pty id. Returns '' when unknown (ssh session, Windows, lookup failure).
+   * this pty id. Returns '' when unknown (ssh session, lookup failure).
    * macOS/Linux: uses lsof to read the cwd of the pty's child pid.
+   * Windows: the folder the shell last reported via its prompt hook (PowerShell
+   * and cmd only), provided it still exists as a directory.
    */
   getCwd(id: string): Promise<string> {
     // ssh panes: cwd is on the remote machine — meaningless locally.
@@ -277,7 +310,15 @@ export class PtyManager {
 
     return new Promise((resolve) => {
       if (process.platform === 'win32') {
-        resolve('')
+        // Any program can print a folder report, so only trust a real directory.
+        const reported = this.cwdTrackers.get(id)?.cwd
+        if (!reported) {
+          resolve('')
+          return
+        }
+        stat(reported)
+          .then((s) => resolve(s.isDirectory() ? reported : ''))
+          .catch(() => resolve(''))
         return
       }
       if (process.platform === 'darwin') {
