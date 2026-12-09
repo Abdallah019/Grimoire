@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.21.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.21.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.21.1.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.21.1.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,14 +48,16 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.21.0.exe`. Both scripts run `scripts/stageConpty.cjs`,
-  which puts node-pty's bundled `conpty.dll` next to the addon that loads it —
-  that dll is what runs ConPTY in passthrough mode, so full-screen programs
-  aren't repainted (and truncated) by Windows' own console layer. It ships
+  `dist\Grimoire Setup 0.21.1.exe`. `scripts/stageConpty.cjs` puts node-pty's
+  bundled `conpty.dll` next to the addon that loads it — that dll is what runs
+  ConPTY in passthrough mode, so full-screen programs aren't repainted (and
+  truncated) by Windows' own console layer. It runs after `npm install` (for
+  `npm run dev`) and as electron-builder's `afterExtract` hook, i.e. *after*
+  packaging's native rebuild, which could otherwise delete it. It ships
   unpacked from the asar via the existing `node-pty` `asarUnpack` rule.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.21.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.21.1.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 

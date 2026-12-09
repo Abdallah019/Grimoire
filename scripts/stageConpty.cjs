@@ -20,6 +20,13 @@ const path = require('node:path')
  *
  * No-op off Windows and when the dll is already in place, so it is safe to run
  * from postinstall on every platform.
+ *
+ * It runs twice: from postinstall (so `npm run dev` gets passthrough), and as
+ * electron-builder's `afterExtract` hook. The hook matters: while packaging,
+ * electron-builder may rebuild node-pty from source, which deletes build/ — and
+ * the staged dll with it — so a dll staged earlier is not guaranteed to ship (a
+ * 0.21.0 build shipped without it, silently losing passthrough). afterExtract
+ * runs after that rebuild step and before the app's files are copied in.
  */
 function stageConpty() {
   if (process.platform !== 'win32') return
@@ -40,4 +47,8 @@ function stageConpty() {
   }
 }
 
-stageConpty()
+// electron-builder hook (electron-builder.yml → afterExtract); ignores its context.
+module.exports = () => stageConpty()
+
+// Run directly (postinstall): `node scripts/stageConpty.cjs`.
+if (require.main === module) stageConpty()

@@ -6,6 +6,10 @@ directories:
 # (unsigned/invalid binaries are SIGKILLed on Apple Silicon). Must be
 # afterSign, not afterPack — fuses are applied between the two.
 afterSign: ./scripts/afterSign.cjs
+# Put node-pty's conpty.dll next to its rebuilt addon (Windows passthrough
+# ConPTY). Must be afterExtract: packaging may rebuild node-pty from source
+# first, which deletes anything staged earlier. No-op off Windows.
+afterExtract: ./scripts/stageConpty.cjs
 files:
   - out/**
   # TypeScript's incremental build info (`npm run typecheck` writes it to out/).

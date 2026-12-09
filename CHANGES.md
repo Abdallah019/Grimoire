@@ -5,6 +5,18 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.21.1 — 2026-12-10
+
+### Fixed
+- **Windows installers keep the Claude Code fix.** A build could silently leave
+  out the component that stops full-screen programs (like Claude Code) from
+  coming out garbled and cut in half — the 0.18.0 fix. It's now added at the
+  last step of packaging, so every installer has it.
+
+### Changed
+- Updated Electron to 42.11.18 (security and stability fixes within the same
+  version line) and the build tools.
+
 ## 0.21.0 — 2026-12-10
 
 ### Added
