@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
@@ -10,6 +12,52 @@ import type { PtyCreateOptions } from '../shared/types'
 function defaultShell(): string {
   if (process.platform === 'win32') return 'powershell.exe'
   return process.env.SHELL || '/bin/bash'
+}
+
+/**
+ * Whether we can run ConPTY in **passthrough** mode, using the standalone
+ * conpty.dll node-pty bundles instead of the one built into Windows.
+ *
+ * This is the difference between a usable and an unusable terminal for
+ * full-screen TUIs. Windows' own ConPTY does not forward what the program
+ * printed: it paints the program's output into a console screen buffer of its
+ * own and re-serializes that buffer as absolute cursor moves (`ESC[43;1H`…).
+ * Everything that scrolls past the top of that buffer is simply dropped, and
+ * requests to switch to the alternate screen never arrive at all — so a chat
+ * UI ends up as a mix of stale rows from before it started and freshly painted
+ * ones at the bottom, with no scrollback behind it. The bundled dll (from the
+ * Windows Terminal project, far newer than Windows 10's) passes the program's
+ * own escape sequences straight through, which is what every Unix pty does and
+ * what makes the app behave the same as it does on macOS.
+ *
+ * Gated on the dll actually being on disk: node-pty's addon loads it from a
+ * path relative to itself and *throws* when it is missing, which would leave
+ * the user with no terminal at all. Absent it we fall back to Windows' ConPTY,
+ * which is degraded but works — see `scripts/stageConpty.cjs` (which puts the
+ * dll there) and `windowsPtyInfo` (the matching xterm-side workarounds).
+ */
+let conptyPassthrough: boolean | undefined
+
+export function conptyPassthroughAvailable(): boolean {
+  if (process.platform !== 'win32') return false
+  if (conptyPassthrough !== undefined) return conptyPassthrough
+  conptyPassthrough = false
+  try {
+    // Resolve through node-pty itself: in a packaged app it lives in
+    // app.asar.unpacked, so guessing the path from __dirname would miss.
+    const require_ = createRequire(__filename)
+    const ptyRoot = dirname(require_.resolve('node-pty/package.json'))
+    // Mirrors node-pty's own lookup order (lib/utils.ts loadNativeModule) and
+    // the addon's `<addon dir>/conpty/conpty.dll` (src/win/conpty.cc).
+    for (const dir of ['build/Release', 'build/Debug', `prebuilds/win32-${process.arch}`]) {
+      if (!existsSync(join(ptyRoot, dir, 'conpty.node'))) continue
+      conptyPassthrough = existsSync(join(ptyRoot, dir, 'conpty', 'conpty.dll'))
+      break
+    }
+  } catch {
+    // node-pty not resolvable from here; keep the built-in ConPTY.
+  }
+  return conptyPassthrough
 }
 
 /**
@@ -108,13 +156,27 @@ export class PtyManager {
     const args = opts.sshHost
       ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
       : defaultShellArgs()
-    const proc = pty.spawn(file, args, {
+    const spawnOptions = {
       name: 'xterm-256color',
       cols: opts.cols,
       rows: opts.rows,
       cwd: opts.cwd || homedir(),
       env: { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
-    })
+    }
+    // `useConptyDll` is still flagged experimental upstream, and a dll that is
+    // present but unloadable throws here — a dead pane is a worse outcome than
+    // Windows' degraded ConPTY, so fall back rather than propagate.
+    let proc: pty.IPty
+    if (conptyPassthroughAvailable()) {
+      try {
+        proc = pty.spawn(file, args, { ...spawnOptions, useConptyDll: true })
+      } catch {
+        conptyPassthrough = false
+        proc = pty.spawn(file, args, spawnOptions)
+      }
+    } else {
+      proc = pty.spawn(file, args, spawnOptions)
+    }
     const id = randomUUID()
     this.ptys.set(id, proc)
     if (opts.sshHost) this.sshIds.add(id)

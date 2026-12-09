@@ -12,7 +12,7 @@ import * as activity from './activity'
 import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
-import { PtyManager, listShells } from './pty'
+import { PtyManager, conptyPassthroughAvailable, listShells } from './pty'
 import * as runlog from './runlog'
 import * as secrets from './secrets'
 import * as settings from './settings'
@@ -105,7 +105,16 @@ function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
 
 // Derived from the same os.release() string node-pty checks, so both layers agree
 // on which backend is running. Constant for the life of the process.
-const windowsPty = windowsPtyInfo(process.platform, release())
+//
+// Only the *fallback* backend needs telling: these are workarounds for Windows'
+// own ConPTY re-rendering the screen instead of forwarding it. In passthrough
+// mode (`conptyPassthroughAvailable`) the shell's real escape sequences reach
+// xterm, so the Unix defaults — reflow on resize, no wrapped-line guessing — are
+// the correct ones, exactly as on macOS. Left set, they would garble genuinely
+// wrapped lines and suppress reflow for no reason.
+const windowsPty = conptyPassthroughAvailable()
+  ? undefined
+  : windowsPtyInfo(process.platform, release())
 
 function createWindow(): void {
   const win = new BrowserWindow({

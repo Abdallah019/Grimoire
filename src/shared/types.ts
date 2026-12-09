@@ -182,6 +182,12 @@ const CONPTY_REFLOW_BUILD = 21376
 /**
  * Derive xterm's `windowsPty` option from `os.release()` ("10.0.19045").
  *
+ * Describes **Windows' built-in ConPTY**, the fallback backend. When node-pty's
+ * bundled conpty.dll is available the app runs ConPTY in passthrough mode, where
+ * the program's own escape sequences reach xterm and none of the workarounds
+ * below apply — main passes `undefined` instead (see `conptyPassthroughAvailable`
+ * in src/main/pty.ts).
+ *
  * xterm gates two Windows-only behaviors on this option, and both matter for
  * full-screen TUIs that redraw constantly:
  *

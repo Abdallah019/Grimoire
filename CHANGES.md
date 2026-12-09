@@ -5,6 +5,21 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.0 — 2026-07-31
+
+### Fixed
+- **Windows: full-screen tools no longer come out cut in half.** Running Claude
+  Code (or anything else that draws its own screen) left a mangled mixture — rows
+  left over from before it started, stranded above the newest output, the middle
+  of the conversation missing, and nothing behind the scrollbar. Windows' built-in
+  console layer was the cause: rather than passing on what the program printed, it
+  repainted its own copy of the screen and discarded everything that scrolled past
+  the top, so the missing text never reached Grimoire at all. Grimoire now drives
+  the newer console layer, which passes the program's output through untouched —
+  so Windows matches macOS: the whole conversation, and scrollback that really
+  holds it. Where that newer layer is unavailable Grimoire falls back to the old
+  behavior rather than failing to open a terminal. macOS and Linux are unaffected.
+
 ## 0.17.0 — 2026-07-31
 
 ### Fixed
