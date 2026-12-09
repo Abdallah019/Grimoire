@@ -27,7 +27,8 @@ const MOUSE: Shortcut[] = [
   { keys: 'Double-click a split pane’s name', action: 'Rename that pane (a hint for what it’s for)' },
   { keys: 'Hover a split pane → ×', action: 'Close just that pane' },
   { keys: 'Drag a divider between panes', action: 'Resize the panes either side' },
-  { keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' }
+  { keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' },
+  { keys: 'Drop files or folders on a terminal', action: 'Type their paths, quoted for that shell' }
 ]
 
 export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactElement {

@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.24.0 — 2026-12-10
+
+### Added
+- **Drag files or folders onto a terminal to type their paths.** Paths are
+  quoted the way that tab's shell needs — `"C:\My Files\photo.png"` for
+  PowerShell and Command Prompt, `'/c/My Files/photo.png'` for Git Bash,
+  `/mnt/c/…` for WSL — so names with spaces, `'`, `$` or `&` just work. Drop an
+  image into Claude Code to attach it. Nothing runs until you press Enter.
+
 ## 0.23.0 — 2026-12-10
 
 ### Added

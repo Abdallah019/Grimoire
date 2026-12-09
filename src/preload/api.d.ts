@@ -70,6 +70,10 @@ export interface RendererApi {
     /** Read text from the OS clipboard. */
     read(): Promise<string>
   }
+  files: {
+    /** Local path of a dropped File ('' if it has none, e.g. text dragged from a page). */
+    pathFor(file: File): string
+  }
   library: {
     list<K extends LibraryKind>(kind: K): Promise<LibraryItemMap[K][]>
     save<K extends LibraryKind>(kind: K, item: LibraryItemMap[K]): Promise<LibraryItemMap[K] | SaveConflict>

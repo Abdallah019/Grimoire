@@ -14,6 +14,7 @@ import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
 import { SSH_NOT_FOUND_ERROR } from '../../../../shared/types'
+import { shellPath } from '../../lib/shells'
 
 /** Strip a shell prompt prefix so the captured text is just the command. */
 function stripPrompt(line: string): string {
@@ -253,6 +254,29 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     container.addEventListener('contextmenu', onContextMenu)
 
+    // Dropping files or folders onto the pane types their paths, quoted for
+    // this pane's shell (as Windows Terminal and Terminal.app do). It goes in
+    // as a paste, so a program that asked for bracketed paste (Claude Code
+    // takes dropped image paths) sees one. Nothing runs until Enter (ADR 0002).
+    const onDragOver = (event: DragEvent): void => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+    const onDrop = (event: DragEvent): void => {
+      const files = Array.from(event.dataTransfer?.files ?? [])
+      if (files.length === 0) return
+      event.preventDefault()
+      const session = propsRef.current.session
+      const shell = session.sshHost ? undefined : session.shell
+      const paths = files.map((file) => window.api.files.pathFor(file)).filter(Boolean)
+      if (paths.length === 0) return
+      term.paste(paths.map((p) => shellPath(p, shell, window.api.platform)).join(' '))
+      term.focus()
+    }
+    container.addEventListener('dragover', onDragOver)
+    container.addEventListener('drop', onDrop)
+
     const unsubscribers: Array<() => void> = []
 
     // The size the pty starts at. Resizes while it is starting are dropped by
@@ -367,6 +391,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       observer.disconnect()
       container.removeEventListener('paste', onPaste, true)
       container.removeEventListener('contextmenu', onContextMenu)
+      container.removeEventListener('dragover', onDragOver)
+      container.removeEventListener('drop', onDrop)
       propsRef.current.registerTyper(null)
       for (const unsubscribe of unsubscribers) unsubscribe()
       for (const disposable of disposables) disposable.dispose()

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
 import { decodeWindowsPtyArg } from '../shared/types'
@@ -52,6 +52,16 @@ const api: RendererApi = {
   clipboard: {
     write: (text) => ipcRenderer.invoke(IPC.ClipboardWrite, text),
     read: () => ipcRenderer.invoke(IPC.ClipboardRead)
+  },
+  files: {
+    // Electron removed File.path; webUtils is the sandbox-safe replacement.
+    pathFor: (file) => {
+      try {
+        return webUtils.getPathForFile(file)
+      } catch {
+        return ''
+      }
+    }
   },
   library: {
     list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),
