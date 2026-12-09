@@ -8,6 +8,15 @@ directories:
 afterSign: ./scripts/afterSign.cjs
 files:
   - out/**
+  # TypeScript's incremental build info (`npm run typecheck` writes it to out/).
+  - "!out/types-*/**"
+  # node-pty compiled from source leaves its MSVC intermediates, link artifacts
+  # and project files under build/ (~16 MB, full of build-machine paths). Only
+  # the .node addons, winpty.dll/winpty-agent.exe and conpty/ are loaded at runtime.
+  - "!**/node_modules/node-pty/build/deps/**"
+  - "!**/node_modules/node-pty/build/*.vcxproj*"
+  - "!**/node_modules/node-pty/build/Release/obj/**"
+  - "!**/node_modules/node-pty/build/Release/*.{iobj,ipdb,pdb,exp,lib}"
 asarUnpack:
   - "**/node_modules/node-pty/**"
 publish: null

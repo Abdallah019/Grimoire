@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.6 — 2026-12-09
+
+### Changed
+- **Smaller install on Windows.** The app no longer ships about 13 MB of
+  leftover compiler files from building the terminal component, which nothing
+  ever loaded (they also recorded folder paths from the build machine).
+
 ## 0.18.5 — 2026-12-09
 
 ### Fixed
