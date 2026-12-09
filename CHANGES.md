@@ -5,6 +5,19 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.21.0 — 2026-12-10
+
+### Added
+- **See what you're running.** A small label next to the **+** button shows the
+  shell in the focused pane — *Windows PowerShell*, *PowerShell 7*, *Command
+  Prompt*, *Git Bash*, *Ubuntu (WSL)*, *zsh*… — or *ssh user@host* for a
+  connection. It follows you as you switch tabs and panes; hover it for the
+  full path.
+
+### Changed
+- The New Tab shell picker uses the same friendly names (e.g. "Windows
+  PowerShell" instead of "powershell").
+
 ## 0.20.4 — 2026-12-10
 
 ### Fixed

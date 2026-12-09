@@ -41,6 +41,7 @@ import { useLibrary } from './hooks/useLibrary'
 import { useDialogArrowNav } from './hooks/useDialogArrowNav'
 import { ConfirmHost } from './lib/confirm'
 import { useT } from './lib/i18n'
+import { shellLabel } from './lib/shells'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
 function initWorkspace(): ReturnType<typeof initialWorkspace> {
@@ -162,6 +163,25 @@ export default function App(): ReactElement {
   }, [])
 
   const { tabs, activeTabId } = workspace
+
+  // What the focused pane is running, for the topbar indicator: the host for a
+  // connection, else its shell. A shell missing from main's list (none chosen,
+  // or since uninstalled) runs the default, which main lists first.
+  const activeTab = tabs.find((tab) => tab.id === activeTabId)
+  const activeSession = activeTab?.sessions.find((s) => s.key === activeTab.activeSession)
+  let activeShell = '' // full path or ssh destination — the indicator's tooltip
+  let activeShellLabel = '' // what the indicator shows
+  if (activeSession?.sshHost) {
+    activeShell = `ssh ${activeSession.sshHost}`
+    activeShellLabel = activeShell
+  } else if (activeSession) {
+    activeShell =
+      activeSession.shell && shells.includes(activeSession.shell)
+        ? activeSession.shell
+        : (shells[0] ?? '')
+    activeShellLabel = activeShell ? shellLabel(activeShell, t) : ''
+  }
+
   const workspaceRef = useRef(workspace)
   workspaceRef.current = workspace
   const paletteOpenRef = useRef(paletteOpen)
@@ -470,6 +490,17 @@ export default function App(): ReactElement {
         >
           +
         </button>
+        {activeShellLabel && (
+          // Shows what the focused pane is running (e.g. Windows PowerShell);
+          // hover for the full path or ssh destination.
+          <span
+            className="shell-indicator"
+            dir="auto"
+            title={`${t('topbar.shell', 'Running in the focused pane')}: ${activeShell}`}
+          >
+            {activeShellLabel}
+          </span>
+        )}
         <button
           className="icon-button"
           aria-label={t('topbar.openInEditor', 'Open in VS Code')}

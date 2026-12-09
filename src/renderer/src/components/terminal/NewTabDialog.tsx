@@ -1,17 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import '../../library.css'
-
-/**
- * Friendly label for a shell-list entry: /bin/zsh → zsh, powershell.exe →
- * powershell, …\Git\bin\bash.exe → Git Bash, wsl:Ubuntu → Ubuntu (WSL).
- */
-function shellName(path: string): string {
-  if (path.startsWith('wsl:')) return `${path.slice(4)} (WSL)`
-  if (/[\\/]git[\\/]bin[\\/]bash\.exe$/i.test(path)) return 'Git Bash'
-  const base = path.split(/[\\/]/).pop() || path
-  return base.replace(/\.exe$/i, '')
-}
+import { useT } from '../../lib/i18n'
+import { shellLabel } from '../../lib/shells'
 
 interface NewTabDialogProps {
   /** Available login shells (full paths); the first is the system default. */
@@ -27,6 +18,7 @@ interface NewTabDialogProps {
  * can only ever offer shells `create` will actually accept.
  */
 export default function NewTabDialog({ shells, onCancel, onCreate }: NewTabDialogProps): ReactElement {
+  const { t } = useT()
   const [name, setName] = useState('')
   const [shell, setShell] = useState(shells[0] ?? '')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -74,7 +66,7 @@ export default function NewTabDialog({ shells, onCancel, onCreate }: NewTabDialo
         >
           {shells.map((s, i) => (
             <option key={s} value={s}>
-              {shellName(s)}
+              {shellLabel(s, t)}
               {i === 0 ? ' (default)' : ''} — {s}
             </option>
           ))}

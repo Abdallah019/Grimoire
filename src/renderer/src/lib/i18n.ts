@@ -12,6 +12,8 @@ const AR: Record<string, string> = {
   'topbar.library': 'إظهار/إخفاء المكتبة',
   'topbar.newTab': 'تبويب جديد',
   'topbar.openInEditor': 'فتح المجلد الحالي في VS Code',
+  'topbar.shell': 'يعمل في الجزء المحدد',
+  'shell.cmd': 'موجه الأوامر',
   'topbar.shortcuts': 'اختصارات لوحة المفاتيح',
   'topbar.settings': 'الإعدادات',
   // sidebar
