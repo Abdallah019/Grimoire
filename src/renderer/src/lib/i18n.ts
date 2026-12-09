@@ -98,12 +98,10 @@ const AR: Record<string, string> = {
   'session.sshMissing':
     'لا يوجد عميل ssh مثبّت. في Windows، أضِفه من الإعدادات ← الميزات الاختيارية ← «OpenSSH Client»، ثم أعد فتح هذا الاتصال.',
   // folders
-  'folder.newSub': 'مجلد فرعي جديد',
   'folder.new': 'مجلد جديد',
-  'folder.newIn': 'مجلد جديد داخل “{parent}”',
   'folder.namePlaceholder': 'اسم المجلد',
   'folder.create': 'إنشاء',
-  'folder.hint': 'يظهر المجلد في هذا القسم فورًا؛ انقل العناصر إليه بتعيين مجلدها إلى هذا الاسم.',
+  'folder.hint': 'يظهر المجلد في هذا القسم فورًا؛ انقل العناصر إليه بتعيين مجلدها إلى هذا الاسم. استخدم / لوضعه داخل مجلد آخر، مثل Network/Switches.',
   'folder.empty': 'فارغ — عيّن مجلد عنصر إلى “{path}”.',
   'folder.deleteEmpty': 'حذف المجلد الفارغ “{name}”'
 }

@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.21.2 — 2026-12-10
+
+### Removed
+- **The ＋ next to each folder in the library sidebar.** It made a subfolder,
+  but sat right beside the section's own **+** (new snippet/runbook/connection),
+  which was confusing. Folders are now made in one place: the 🗂 button. To put
+  a folder inside another, type a path such as `Network/Switches` — the New
+  folder dialog now says so.
+
 ## 0.21.1 — 2026-12-10
 
 ### Fixed
