@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
@@ -50,6 +51,12 @@ export async function atomicWrite(file: string, contents: string): Promise<void>
 export function createJsonStore<T>(relPath: string, fallback: () => T): {
   load(): Promise<T>
   persist(data: T): Promise<void>
+  /**
+   * Write now, synchronously — for the last moment before the app exits (a
+   * window closing), when an async write would be cut short and leave a stray
+   * temp file. Atomic like persist, but without the Windows lock retry.
+   */
+  persistSync(data: T): void
 } {
   let cache: T | null = null
   let writing: Promise<void> = Promise.resolve()
@@ -72,6 +79,19 @@ export function createJsonStore<T>(relPath: string, fallback: () => T): {
         .catch(() => undefined)
         .then(() => atomicWrite(filePath(), JSON.stringify(data, null, 2) + '\n'))
       return writing
+    },
+    persistSync(data: T): void {
+      cache = data
+      const file = filePath()
+      mkdirSync(dirname(file), { recursive: true })
+      const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
+      try {
+        writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8')
+        renameSync(tmp, file)
+      } catch (err) {
+        rmSync(tmp, { force: true })
+        throw err
+      }
     }
   }
 }

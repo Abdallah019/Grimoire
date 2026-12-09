@@ -18,6 +18,7 @@ import * as secrets from './secrets'
 import * as settings from './settings'
 import * as usage from './usage'
 import * as values from './values'
+import { loadWindowState, trackWindowState } from './windowState'
 
 const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
@@ -162,10 +163,14 @@ const windowsPty = conptyPassthroughAvailable()
   ? undefined
   : windowsPtyInfo(process.platform, release())
 
-function createWindow(): void {
+async function createWindow(): Promise<void> {
+  // Reopen where it was last (size, position, maximized) — see windowState.ts.
+  const { bounds, maximized } = await loadWindowState()
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    ...bounds,
+    // A maximized window is shown by maximize() below, so it never flashes at
+    // its normal size first.
+    show: !maximized,
     backgroundColor: '#1e1e22',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // Pin traffic lights to a known position so CSS padding can match exactly.
@@ -183,6 +188,8 @@ function createWindow(): void {
     }
   })
   trustedSenders.add(win.webContents)
+  if (maximized) win.maximize()
+  trackWindowState(win)
 
   // Tell the renderer about OS full-screen so it can reclaim the space reserved
   // for the macOS traffic lights (which are hidden in full screen). The initial
@@ -536,7 +543,7 @@ if (!app.requestSingleInstanceLock()) {
       win.show()
       win.focus()
     } else {
-      createWindow()
+      void createWindow()
     }
   })
 
@@ -602,7 +609,7 @@ if (!app.requestSingleInstanceLock()) {
 
     buildMenu()
     registerIpc()
-    createWindow()
+    void createWindow()
 
     // Gap 5: global summon hotkey — show/hide the window (quake-style toggle).
     // Re-register whenever settings change; unregister on quit.
@@ -646,7 +653,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (BrowserWindow.getAllWindows().length === 0) void createWindow()
     })
   })
 

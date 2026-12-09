@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.24.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.24.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.25.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.25.0.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,7 +48,7 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.24.0.exe`. `scripts/stageConpty.cjs` puts node-pty's
+  `dist\Grimoire Setup 0.25.0.exe`. `scripts/stageConpty.cjs` puts node-pty's
   bundled `conpty.dll` next to the addon that loads it — that dll is what runs
   ConPTY in passthrough mode, so full-screen programs aren't repainted (and
   truncated) by Windows' own console layer. It runs after `npm install` (for
@@ -57,7 +57,7 @@ cross-building is not reliable and yields a terminal that won't start.
   unpacked from the asar via the existing `node-pty` `asarUnpack` rule.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.24.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.25.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -134,6 +134,7 @@ library/{snippets,runbooks,connections}/<id>.json   portable items — share by 
 state/values.json                                   last-used placeholder values (per machine)
 state/usage.json                                    recency stats for palette ordering
 state/settings.json                                 theme/font settings
+state/window.json                                   window size, position, maximized
 ```
 
 Library files are deliberately human-readable and human-editable; invalid files are
@@ -170,6 +171,10 @@ specific folders (or *Select all*) and bundle just those into one JSON file.
 Drag the **sidebar's right edge** to widen it, and the **Settings window's
 bottom-right corner** to resize it — both are clamped to sane min/max and
 remember their size per machine.
+
+The window reopens where you left it — size, position and maximized state
+(`state/window.json`). If that spot is no longer on any screen (say, a monitor
+was unplugged), it keeps the size and lets the OS place it.
 
 **Drop files or folders onto a terminal** to type their paths, quoted the way
 that pane's shell reads them (`"C:\My Files\a.png"` in PowerShell/cmd,

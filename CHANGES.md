@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.25.0 — 2026-12-10
+
+### Added
+- **Grimoire remembers its window.** It reopens at the size and position you
+  left it, maximized if it was. If that position is off every screen now (a
+  monitor was unplugged), it keeps the size and opens where Windows puts it.
+
 ## 0.24.0 — 2026-12-10
 
 ### Added
