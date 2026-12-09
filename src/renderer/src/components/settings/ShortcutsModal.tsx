@@ -20,15 +20,16 @@ interface Shortcut {
   action: string
 }
 
-const MOUSE: Shortcut[] = [
-  { keys: 'Double-click a tab', action: 'Rename that tab' },
-  { keys: 'Drag a tab', action: 'Reorder tabs' },
-  { keys: 'Middle-click a tab', action: 'Close that tab' },
-  { keys: 'Double-click a split pane’s name', action: 'Rename that pane (a hint for what it’s for)' },
-  { keys: 'Hover a split pane → ×', action: 'Close just that pane' },
-  { keys: 'Drag a divider between panes', action: 'Resize the panes either side' },
-  { keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' },
-  { keys: 'Drop files or folders on a terminal', action: 'Type their paths, quoted for that shell' }
+/** Mouse gestures: i18n key stem + English fallbacks (".keys" / ".action"). */
+const MOUSE: Array<{ id: string; keys: string; action: string }> = [
+  { id: 'renameTab', keys: 'Double-click a tab', action: 'Rename that tab' },
+  { id: 'dragTab', keys: 'Drag a tab', action: 'Reorder tabs' },
+  { id: 'middleClickTab', keys: 'Middle-click a tab', action: 'Close that tab' },
+  { id: 'renamePane', keys: 'Double-click a split pane’s name', action: 'Rename that pane (a hint for what it’s for)' },
+  { id: 'closePane', keys: 'Hover a split pane → ×', action: 'Close just that pane' },
+  { id: 'resizePanes', keys: 'Drag a divider between panes', action: 'Resize the panes either side' },
+  { id: 'rightClick', keys: 'Right-click in terminal', action: 'Paste (when enabled in Settings)' },
+  { id: 'dropFiles', keys: 'Drop files or folders on a terminal', action: 'Type their paths, quoted for that shell' }
 ]
 
 export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactElement {
@@ -76,10 +77,10 @@ export default function ShortcutsModal({ onClose }: { onClose(): void }): ReactE
         <label className="field-label" style={{ marginTop: 12 }}>{t('shortcuts.mouse', 'Mouse')}</label>
         <table className="shortcuts-table">
           <tbody>
-            {MOUSE.map((s) => (
-              <tr key={s.keys}>
-                <td className="shortcut-keys"><kbd>{s.keys}</kbd></td>
-                <td className="shortcut-action">{s.action}</td>
+            {MOUSE.map((m) => (
+              <tr key={m.id}>
+                <td className="shortcut-keys"><kbd>{t(`mouse.${m.id}.keys`, m.keys)}</kbd></td>
+                <td className="shortcut-action">{t(`mouse.${m.id}.action`, m.action)}</td>
               </tr>
             ))}
           </tbody>

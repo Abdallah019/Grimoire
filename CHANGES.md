@@ -5,6 +5,12 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.27.1 — 2026-12-10
+
+### Changed
+- The New Tab dialog and the mouse gestures in the shortcuts reference are now
+  translated (Arabic), like the rest of the app.
+
 ## 0.27.0 — 2026-12-10
 
 ### Added

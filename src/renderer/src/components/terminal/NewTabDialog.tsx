@@ -39,23 +39,23 @@ export default function NewTabDialog({ shells, onCancel, onCreate }: NewTabDialo
     <div className="modal-overlay" onClick={onCancel}>
       <div className="modal new-tab-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span className="modal-title">New tab</span>
-          <button className="icon-button" aria-label="Close" onClick={onCancel}>×</button>
+          <span className="modal-title">{t('topbar.newTab', 'New tab')}</span>
+          <button className="icon-button" aria-label={t('btn.close', 'Close')} onClick={onCancel}>×</button>
         </div>
 
-        <label className="field-label" htmlFor="new-tab-name">Tab name</label>
+        <label className="field-label" htmlFor="new-tab-name">{t('newTab.name', 'Tab name')}</label>
         <input
           id="new-tab-name"
           ref={nameRef}
           className="field-input"
-          placeholder="Optional — defaults to the running program"
+          placeholder={t('newTab.namePlaceholder', 'Optional — defaults to the running program')}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={onKeyDown}
         />
 
         <label className="field-label" htmlFor="new-tab-shell" style={{ marginTop: 12 }}>
-          Shell
+          {t('newTab.shell', 'Shell')}
         </label>
         <select
           id="new-tab-shell"
@@ -67,14 +67,14 @@ export default function NewTabDialog({ shells, onCancel, onCreate }: NewTabDialo
           {shells.map((s, i) => (
             <option key={s} value={s}>
               {shellLabel(s, t)}
-              {i === 0 ? ' (default)' : ''} — {s}
+              {i === 0 ? ` (${t('newTab.default', 'default')})` : ''} — {s}
             </option>
           ))}
         </select>
 
         <div className="form-actions">
-          <button className="btn-ghost" onClick={onCancel}>Cancel</button>
-          <button className="btn-primary" onClick={submit}>Open tab</button>
+          <button className="btn-ghost" onClick={onCancel}>{t('btn.cancel', 'Cancel')}</button>
+          <button className="btn-primary" onClick={submit}>{t('newTab.open', 'Open tab')}</button>
         </div>
       </div>
     </div>
