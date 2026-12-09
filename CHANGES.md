@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.23.0 — 2026-12-10
+
+### Added
+- **Windows: Git Bash tabs follow your folder too.** Splitting a Git Bash pane,
+  opening a new tab from it, or clicking **Open in VS Code** now uses the folder
+  you `cd`'d into — as PowerShell and Command Prompt tabs already did.
+
 ## 0.22.1 — 2026-12-10
 
 ### Fixed

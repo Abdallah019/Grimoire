@@ -4,8 +4,8 @@ import { join, resolve, win32 } from 'node:path'
 
 /**
  * Windows shell integration — just enough for Grimoire to know which folder a
- * local PowerShell or cmd tab is in, so splits, new tabs and "Open in VS Code"
- * can follow it. macOS/Linux ask the OS (lsof, /proc); Windows has no API for
+ * local PowerShell, cmd or Git Bash tab is in, so splits, new tabs and "Open in
+ * VS Code" can follow it. macOS/Linux ask the OS (lsof, /proc); Windows has no API for
  * another process's working directory. So, exactly like Windows Terminal, the
  * shell announces its folder on every prompt with the OSC 9;9 escape sequence,
  * and main reads it back out of the pty's output (see CwdTracker).
@@ -141,10 +141,10 @@ export function windowsShells(): string[] {
 }
 
 /**
- * How to start a Windows shell-list entry. PowerShell and cmd get the folder
- * report (below); Git Bash runs as a login shell like Git's own launcher
- * does, so ~/.bash_profile and Git's /etc/profile set up PATH and the prompt;
- * a WSL entry starts that distro.
+ * How to start a Windows shell-list entry. PowerShell, cmd and Git Bash get
+ * the folder report (above); Git Bash runs as a login shell like Git's own
+ * launcher does, so ~/.bash_profile and Git's /etc/profile set up PATH and the
+ * prompt; a WSL entry starts that distro.
  */
 export function windowsShellLaunch(
   shell: string,
@@ -156,7 +156,7 @@ export function windowsShellLaunch(
     case 'cmd':
       return { file: shell, args: [], env: cmdPromptEnv(env) }
     case 'gitbash':
-      return { file: shell, args: ['--login', '-i'], env }
+      return { file: shell, args: ['--login', '-i'], env: bashPromptEnv(env) }
     case 'wsl':
       return { file: wslExe(), args: ['-d', shell.slice(WSL_PREFIX.length)], env }
     default:
@@ -186,6 +186,32 @@ export const POWERSHELL_CWD_HOOK = [
   '$p',
   '}'
 ].join(' ')
+
+/**
+ * Git Bash's equivalent, run by bash before each prompt (PROMPT_COMMAND). It
+ * turns Git Bash's /c/Users/me into C:\Users\me itself — no process per
+ * prompt — and only asks cygpath for paths outside a drive (e.g. /usr).
+ * A ~/.bashrc that *replaces* PROMPT_COMMAND turns this off (folder tracking
+ * just stops); the common "PROMPT_COMMAND=...; $PROMPT_COMMAND" keeps it.
+ */
+const BASH_CWD_PROMPT_COMMAND = [
+  '__grimoire_d="$PWD"',
+  'case "$__grimoire_d" in' +
+    ' /[a-zA-Z]) __grimoire_d="${__grimoire_d:1:1}:/" ;;' +
+    ' /[a-zA-Z]/*) __grimoire_d="${__grimoire_d:1:1}:${__grimoire_d:2}" ;;' +
+    ' *) __grimoire_d="$(cygpath -w "$__grimoire_d" 2>/dev/null)" ;;' +
+    ' esac',
+  // bash sees: printf '\033]9;9;%s\033\\' "${__grimoire_d//\//\\}"
+  "printf '\\033]9;9;%s\\033\\\\' \"${__grimoire_d//\\//\\\\}\""
+].join('; ')
+
+/** The environment for a Git Bash tab: PROMPT_COMMAND reports the folder first. */
+function bashPromptEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PROMPT_COMMAND') ?? 'PROMPT_COMMAND'
+  const current = env[key]
+  if (current?.includes('__grimoire_d')) return env
+  return { ...env, [key]: current ? `${BASH_CWD_PROMPT_COMMAND}; ${current}` : BASH_CWD_PROMPT_COMMAND }
+}
 
 /** cmd.exe's prompt code for "report the folder": ESC ] 9 ; 9 ; <path> ESC \ */
 const CMD_CWD_PROMPT = '$e]9;9;$P$e\\'

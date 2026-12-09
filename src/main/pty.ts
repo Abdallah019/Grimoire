@@ -217,9 +217,11 @@ export class PtyManager {
     this.ptys.set(id, proc)
     if (opts.sshHost) this.sshIds.add(id)
     if (proc.pid) this.pidToId.set(proc.pid, id)
-    // Only PowerShell and cmd carry the folder-reporting hook.
+    // PowerShell, cmd and Git Bash carry the folder-reporting hook; WSL doesn't.
     const cwdTracker =
-      windowsKind === 'powershell' || windowsKind === 'cmd' ? new CwdTracker() : undefined
+      windowsKind === 'powershell' || windowsKind === 'cmd' || windowsKind === 'gitbash'
+        ? new CwdTracker()
+        : undefined
     if (cwdTracker) this.cwdTrackers.set(id, cwdTracker)
 
     // Closing the window must reap its shells: on macOS the app outlives the

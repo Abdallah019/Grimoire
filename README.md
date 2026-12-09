@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.22.1.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.22.1.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.23.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.23.0.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,7 +48,7 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.22.1.exe`. `scripts/stageConpty.cjs` puts node-pty's
+  `dist\Grimoire Setup 0.23.0.exe`. `scripts/stageConpty.cjs` puts node-pty's
   bundled `conpty.dll` next to the addon that loads it — that dll is what runs
   ConPTY in passthrough mode, so full-screen programs aren't repainted (and
   truncated) by Windows' own console layer. It runs after `npm install` (for
@@ -57,7 +57,7 @@ cross-building is not reliable and yields a terminal that won't start.
   unpacked from the asar via the existing `node-pty` `asarUnpack` rule.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.22.1.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.23.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -108,15 +108,16 @@ installed — detected once per launch (`src/main/windowsShell.ts`), so it never
 lists one that isn't there. Docker/Rancher Desktop's internal WSL VMs are hidden.
 
 **Current folder on Windows.** macOS/Linux read a shell's working directory from
-the OS; Windows can't. So, like Windows Terminal, local **PowerShell** and **cmd**
-tabs start with a tiny prompt hook (`src/main/windowsShell.ts`) that prints the
+the OS; Windows can't. So, like Windows Terminal, local **PowerShell**, **cmd**
+and **Git Bash** tabs start with a tiny prompt hook (`src/main/windowsShell.ts` —
+for Git Bash a `PROMPT_COMMAND`) that prints the
 folder as an invisible OSC 9;9 escape on every prompt, and main reads it back
 from the output. That's what lets splits, new tabs and *Open in VS Code* follow
 the folder you `cd` into. The hook only wraps your prompt — your profile still
 loads, nothing is typed or run in the session — and a reported folder is used
 only if it exists. Side effect: PowerShell starts without its copyright banner.
-Git Bash and WSL tabs don't report their folder, so splits from them start in
-your home folder.
+WSL tabs don't report their folder, so splits from them start in your home
+folder; nor does Git Bash if your `~/.bashrc` *replaces* `PROMPT_COMMAND`.
 
 **Clearing on Windows.** On macOS/Linux, Ctrl/⌘+K only redraws Grimoire's
 screen. On Windows the console layer and PowerShell's line editor remember
