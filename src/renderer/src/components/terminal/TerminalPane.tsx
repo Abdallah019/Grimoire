@@ -230,10 +230,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
     const unsubscribers: Array<() => void> = []
 
+    // The size the pty starts at. Resizes while it is starting are dropped by
+    // onResize (no pty id yet), so it is caught up once the id arrives below.
+    const startSize = { cols: term.cols, rows: term.rows }
     window.api.pty
       .create({
-        cols: term.cols,
-        rows: term.rows,
+        cols: startSize.cols,
+        rows: startSize.rows,
         sshHost: propsRef.current.session.sshHost,
         sshOptions: propsRef.current.session.sshOptions,
         cwd: propsRef.current.session.cwd,
@@ -247,6 +250,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           return
         }
         ptyIdRef.current = ptyId
+        // If the pane changed size while the shell was starting (layout
+        // settling, a scrollbar appearing), the pty still has the old size and
+        // full-screen programs like Claude Code draw for the wrong width — their
+        // full-width lines wrap and redraws land on top of each other. Sync it.
+        if (term.cols !== startSize.cols || term.rows !== startSize.rows) {
+          window.api.pty.resize(ptyId, term.cols, term.rows)
+        }
         propsRef.current.onPtyCreated(ptyId)
         propsRef.current.registerTyper((text) => {
           // Multi-line text would execute line-by-line — confirm it first,

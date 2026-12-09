@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.21.3 — 2026-12-10
+
+### Fixed
+- **A new pane always tells its program the right size.** If the pane changed
+  size while its shell was still starting, that change was lost, so a program
+  like Claude Code could draw for a different width than the one on screen
+  until the window was resized again.
+
 ## 0.21.2 — 2026-12-10
 
 ### Removed
