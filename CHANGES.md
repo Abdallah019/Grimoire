@@ -5,6 +5,16 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.20.0 — 2026-12-09
+
+### Added
+- **Windows: more shells in the New Tab picker.** Besides Windows PowerShell and
+  `cmd`, it now offers **PowerShell 7**, **Git Bash** and each of your **WSL**
+  distros (shown like "Ubuntu (WSL)") — only the ones actually installed.
+  PowerShell 7 tabs follow your folder just like Windows PowerShell; Git Bash
+  starts as a login shell, the same as Git's own Git Bash shortcut. Docker
+  Desktop's internal WSL machines are left out.
+
 ## 0.19.0 — 2026-12-09
 
 ### Added

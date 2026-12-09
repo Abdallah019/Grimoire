@@ -1,4 +1,6 @@
-import { win32 } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join, resolve, win32 } from 'node:path'
 
 /**
  * Windows shell integration — just enough for Grimoire to know which folder a
@@ -12,14 +14,132 @@ import { win32 } from 'node:path'
  * behalf (ADR 0002): the hook only changes what the prompt prints.
  */
 
-export type WindowsShellKind = 'powershell' | 'cmd' | 'other'
+export type WindowsShellKind = 'powershell' | 'cmd' | 'gitbash' | 'wsl' | 'other'
 
-/** Which kind of Windows shell a path launches. */
+/** Shell-list entries for a WSL distro are "wsl:<name>", not a path. */
+const WSL_PREFIX = 'wsl:'
+
+/** Which kind of Windows shell a shell-list entry launches. */
 export function windowsShellKind(shell: string): WindowsShellKind {
+  if (shell.startsWith(WSL_PREFIX)) return 'wsl'
   const base = win32.basename(shell).toLowerCase()
   if (base === 'powershell.exe' || base === 'pwsh.exe') return 'powershell'
   if (base === 'cmd.exe') return 'cmd'
+  // Only Git's bash can be on the list (System32\bash.exe, WSL's legacy
+  // launcher, is never detected), so any bash.exe here is Git Bash.
+  if (base === 'bash.exe') return 'gitbash'
   return 'other'
+}
+
+/** Directories on PATH, unquoted. */
+function pathDirs(): string[] {
+  return (process.env.PATH ?? '')
+    .split(';')
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean)
+}
+
+/** PowerShell 7+ (pwsh.exe): on PATH (incl. the Store alias) or its default folder. */
+function findPwsh(): string | undefined {
+  const candidates = pathDirs().map((dir) => join(dir, 'pwsh.exe'))
+  if (process.env.ProgramFiles) {
+    candidates.push(join(process.env.ProgramFiles, 'PowerShell', '7', 'pwsh.exe'))
+  }
+  return candidates.find((exe) => existsSync(exe))
+}
+
+/**
+ * Git Bash (Git for Windows' bin\bash.exe): found from git.exe on PATH
+ * (<Git>\cmd\git.exe or <Git>\mingw64\bin\git.exe) or in the default
+ * per-machine / per-user install folders.
+ */
+function findGitBash(): string | undefined {
+  const candidates: string[] = []
+  for (const dir of pathDirs()) {
+    if (!existsSync(join(dir, 'git.exe'))) continue
+    candidates.push(resolve(dir, '..', 'bin', 'bash.exe'), resolve(dir, '..', '..', 'bin', 'bash.exe'))
+  }
+  const { ProgramFiles, LOCALAPPDATA } = process.env
+  const programFilesX86 = process.env['ProgramFiles(x86)']
+  if (ProgramFiles) candidates.push(join(ProgramFiles, 'Git', 'bin', 'bash.exe'))
+  if (programFilesX86) candidates.push(join(programFilesX86, 'Git', 'bin', 'bash.exe'))
+  if (LOCALAPPDATA) candidates.push(join(LOCALAPPDATA, 'Programs', 'Git', 'bin', 'bash.exe'))
+  return candidates.find((exe) => existsSync(exe))
+}
+
+function wslExe(): string {
+  return join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'wsl.exe')
+}
+
+/**
+ * Installed WSL distros, read from the registry (no WSL process is started).
+ * Docker/Rancher Desktop's internal VMs are skipped — Windows Terminal hides
+ * them too; they are not shells anyone means to open.
+ */
+function wslDistros(): string[] {
+  if (!existsSync(wslExe())) return []
+  try {
+    const out = execFileSync(
+      'reg.exe',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss', '/s', '/v', 'DistributionName'],
+      { encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    const names: string[] = []
+    for (const line of out.split(/\r?\n/)) {
+      const name = line.match(/^\s+DistributionName\s+REG_SZ\s+(.+?)\s*$/)?.[1]
+      if (name && /^[\w.-]+$/.test(name) && !/^(docker|rancher)-desktop/i.test(name)) names.push(name)
+    }
+    return names
+  } catch {
+    // No Lxss key (WSL never set up) or reg.exe unavailable.
+    return []
+  }
+}
+
+let cachedShells: string[] | undefined
+
+/**
+ * The local shells to offer on Windows, Windows PowerShell first (the
+ * default). Detected once per run: PowerShell 7, Git Bash and WSL distros
+ * appear only when installed, so the picker never offers a dead entry.
+ */
+export function windowsShells(): string[] {
+  if (!cachedShells) {
+    const pwsh = findPwsh()
+    const gitBash = findGitBash()
+    cachedShells = [
+      'powershell.exe',
+      ...(pwsh ? [pwsh] : []),
+      'cmd.exe',
+      ...(gitBash ? [gitBash] : []),
+      ...wslDistros().map((name) => WSL_PREFIX + name)
+    ]
+  }
+  return cachedShells
+}
+
+/**
+ * How to start a Windows shell-list entry. PowerShell and cmd get the folder
+ * report (below); Git Bash runs as a login shell like Git's own launcher
+ * does, so ~/.bash_profile and Git's /etc/profile set up PATH and the prompt;
+ * a WSL entry starts that distro.
+ */
+export function windowsShellLaunch(
+  shell: string,
+  env: Record<string, string | undefined>
+): { file: string; args: string[]; env: Record<string, string | undefined> } {
+  switch (windowsShellKind(shell)) {
+    case 'powershell':
+      return { file: shell, args: ['-NoExit', '-Command', POWERSHELL_CWD_HOOK], env }
+    case 'cmd':
+      return { file: shell, args: [], env: cmdPromptEnv(env) }
+    case 'gitbash':
+      return { file: shell, args: ['--login', '-i'], env }
+    case 'wsl':
+      return { file: wslExe(), args: ['-d', shell.slice(WSL_PREFIX.length)], env }
+    default:
+      return { file: shell, args: [], env }
+  }
 }
 
 /**

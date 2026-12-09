@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import '../../library.css'
 
-/** Friendly label for a shell path: /bin/zsh → zsh, powershell.exe → powershell. */
+/**
+ * Friendly label for a shell-list entry: /bin/zsh → zsh, powershell.exe →
+ * powershell, …\Git\bin\bash.exe → Git Bash, wsl:Ubuntu → Ubuntu (WSL).
+ */
 function shellName(path: string): string {
+  if (path.startsWith('wsl:')) return `${path.slice(4)} (WSL)`
+  if (/[\\/]git[\\/]bin[\\/]bash\.exe$/i.test(path)) return 'Git Bash'
   const base = path.split(/[\\/]/).pop() || path
   return base.replace(/\.exe$/i, '')
 }

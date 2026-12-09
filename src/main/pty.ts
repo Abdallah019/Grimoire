@@ -9,7 +9,7 @@ import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import type { PtyCreateOptions } from '../shared/types'
-import { CwdTracker, POWERSHELL_CWD_HOOK, cmdPromptEnv, windowsShellKind } from './windowsShell'
+import { CwdTracker, windowsShellKind, windowsShellLaunch, windowsShells } from './windowsShell'
 import type { WindowsShellKind } from './windowsShell'
 
 function defaultShell(): string {
@@ -66,14 +66,16 @@ export function conptyPassthroughAvailable(): boolean {
 /**
  * The shells the user may launch, default first. On macOS/Linux this is the
  * OS-sanctioned list from /etc/shells (the same allowlist `chsh` honors); the
- * user's $SHELL is forced to the front even if /etc/shells omits it. This list
- * is BOTH what the new-tab picker offers and what `create` validates against,
- * so the renderer can never ask main to spawn an arbitrary binary.
+ * user's $SHELL is forced to the front even if /etc/shells omits it. On
+ * Windows it is Windows PowerShell and cmd plus whichever of PowerShell 7, Git
+ * Bash and WSL distros are installed (windowsShell.ts). This list is BOTH what
+ * the new-tab picker offers and what `create` validates against, so the
+ * renderer can never ask main to spawn an arbitrary binary.
  */
 export function listShells(): string[] {
   const def = defaultShell()
   if (process.platform === 'win32') {
-    return [...new Set([def, 'powershell.exe', 'cmd.exe'])]
+    return [...new Set([def, ...windowsShells()])]
   }
   try {
     const fromEtc = readFileSync('/etc/shells', 'utf8')
@@ -95,14 +97,11 @@ export function listShells(): string[] {
  * (which uses a login shell) finds them. Electron launched from the GUI inherits
  * a minimal PATH, so the login profiles are what repopulate it.
  *
- * On Windows, PowerShell gets the prompt hook that reports its folder (see
- * windowsShell.ts); `-NoExit` keeps it interactive after the hook is set up.
+ * Windows shells each have their own launch (windowsShellLaunch): PowerShell
+ * and cmd get the prompt hook that reports their folder, Git Bash runs as a
+ * login shell, and WSL entries start their distro.
  */
-function localShellArgs(windowsKind: WindowsShellKind): string[] {
-  if (process.platform !== 'win32') return ['-l']
-  if (windowsKind === 'powershell') return ['-NoExit', '-Command', POWERSHELL_CWD_HOOK]
-  return []
-}
+const UNIX_LOGIN_SHELL_ARGS = ['-l']
 
 /**
  * `dir` if it is an existing directory, else undefined. A restored tab may
@@ -175,19 +174,20 @@ export class PtyManager {
     // default so a tampered renderer can't run an arbitrary command.
     const localShell =
       opts.shell && listShells().includes(opts.shell) ? opts.shell : defaultShell()
-    const file = opts.sshHost ? 'ssh' : localShell
     const windowsKind: WindowsShellKind =
       process.platform === 'win32' && !opts.sshHost ? windowsShellKind(localShell) : 'other'
-    const args = opts.sshHost
-      ? [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost]
-      : localShellArgs(windowsKind)
     const baseEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+    const { file, args, env } = opts.sshHost
+      ? { file: 'ssh', args: [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost], env: baseEnv }
+      : process.platform === 'win32'
+        ? windowsShellLaunch(localShell, baseEnv)
+        : { file: localShell, args: [...UNIX_LOGIN_SHELL_ARGS], env: baseEnv }
     const spawnOptions = {
       name: 'xterm-256color',
       cols: opts.cols,
       rows: opts.rows,
       cwd: existingDir(opts.cwd) ?? homedir(),
-      env: windowsKind === 'cmd' ? cmdPromptEnv(baseEnv) : baseEnv
+      env
     }
     // `useConptyDll` is still flagged experimental upstream, and a dll that is
     // present but unloadable throws here — a dead pane is a worse outcome than
@@ -207,7 +207,9 @@ export class PtyManager {
     this.ptys.set(id, proc)
     if (opts.sshHost) this.sshIds.add(id)
     if (proc.pid) this.pidToId.set(proc.pid, id)
-    const cwdTracker = windowsKind === 'other' ? undefined : new CwdTracker()
+    // Only PowerShell and cmd carry the folder-reporting hook.
+    const cwdTracker =
+      windowsKind === 'powershell' || windowsKind === 'cmd' ? new CwdTracker() : undefined
     if (cwdTracker) this.cwdTrackers.set(id, cwdTracker)
 
     // Closing the window must reap its shells: on macOS the app outlives the
