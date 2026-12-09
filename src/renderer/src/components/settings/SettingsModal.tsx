@@ -552,6 +552,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         {appVersion && (
           <p className="settings-hint" style={{ marginTop: 8, opacity: 0.5 }}>
             Grimoire {appVersion}
+            {/* Windows only: which console layer the terminals run on. Main only
+                sends windowsPty when it had to fall back from the bundled
+                conpty.dll to Windows' built-in ConPTY. */}
+            {window.api.platform === 'win32' &&
+              ` · ${
+                window.api.windowsPty
+                  ? t('settings.consoleCompat', 'Windows console: compatibility mode')
+                  : t('settings.consoleModern', 'Windows console: modern')
+              }`}
+          </p>
+        )}
+        {appVersion && window.api.platform === 'win32' && window.api.windowsPty && (
+          <p className="form-error">
+            {t(
+              'settings.consoleCompatHint',
+              'Full-screen programs such as Claude Code may draw incorrectly in this mode (text overlapping or cut off). Reinstalling Grimoire from a current installer fixes it.'
+            )}
           </p>
         )}
 

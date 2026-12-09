@@ -91,6 +91,10 @@ const AR: Record<string, string> = {
   'settings.exportFolders': 'تصدير المجلدات…',
   'settings.importSsh': 'استيراد من ~/.ssh/config',
   'settings.uninstall': 'إلغاء التثبيت',
+  'settings.consoleModern': 'وحدة تحكم Windows: الوضع الحديث',
+  'settings.consoleCompat': 'وحدة تحكم Windows: وضع التوافق',
+  'settings.consoleCompatHint':
+    'قد تُعرض البرامج التي تملأ الشاشة مثل Claude Code بشكل غير صحيح في هذا الوضع (نص متداخل أو مقطوع). إعادة تثبيت Grimoire من مثبّت حديث تُصلح ذلك.',
   // paste guard
   'paste.title': 'سيُنفَّذ هذا تلقائيًا',
   'paste.warning': 'يحتوي على {n} أسطر، لذا يُنفَّذ بمجرد كتابته. راجعه أولًا.',

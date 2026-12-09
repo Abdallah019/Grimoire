@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.22.0 — 2026-12-10
+
+### Added
+- **Settings shows which Windows console mode the terminals use**, next to the
+  version: *modern* (normal) or *compatibility mode* — with a warning that
+  full-screen programs like Claude Code may draw incorrectly and that
+  reinstalling fixes it. A broken install can no longer go unnoticed.
+
 ## 0.21.3 — 2026-12-10
 
 ### Fixed
