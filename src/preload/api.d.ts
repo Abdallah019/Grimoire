@@ -48,6 +48,8 @@ export interface RendererApi {
     write(id: string, data: string): void
     resize(id: string, cols: number, rows: number): void
     kill(id: string): void
+    /** Make ConPTY drop its copy of the screen after a local clear (Windows; no-op elsewhere). */
+    clear(id: string): void
     onData(listener: (id: string, data: string) => void): () => void
     onExit(listener: (id: string, exitCode: number) => void): () => void
     onTitle(listener: (id: string, title: string) => void): () => void

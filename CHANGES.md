@@ -5,6 +5,15 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.22.1 — 2026-12-10
+
+### Fixed
+- **Windows: Ctrl+K (clear) works properly.** After clearing, what you typed in
+  PowerShell appeared far below the prompt, because the shell still thought the
+  prompt was where it had been. Now the shell clears itself, so the prompt and
+  your typing stay together at the top — in PowerShell, Git Bash, WSL, ssh and
+  inside Claude Code. Command Prompt is cleared too, keeping its prompt.
+
 ## 0.22.0 — 2026-12-10
 
 ### Added

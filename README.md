@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.22.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.22.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.22.1.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.22.1.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,7 +48,7 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.22.0.exe`. `scripts/stageConpty.cjs` puts node-pty's
+  `dist\Grimoire Setup 0.22.1.exe`. `scripts/stageConpty.cjs` puts node-pty's
   bundled `conpty.dll` next to the addon that loads it — that dll is what runs
   ConPTY in passthrough mode, so full-screen programs aren't repainted (and
   truncated) by Windows' own console layer. It runs after `npm install` (for
@@ -57,7 +57,7 @@ cross-building is not reliable and yields a terminal that won't start.
   unpacked from the asar via the existing `node-pty` `asarUnpack` rule.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.22.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.22.1.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -117,6 +117,14 @@ loads, nothing is typed or run in the session — and a reported folder is used
 only if it exists. Side effect: PowerShell starts without its copyright banner.
 Git Bash and WSL tabs don't report their folder, so splits from them start in
 your home folder.
+
+**Clearing on Windows.** On macOS/Linux, Ctrl/⌘+K only redraws Grimoire's
+screen. On Windows the console layer and PowerShell's line editor remember
+where the prompt was, so a purely local clear made typed text appear rows below
+the prompt. There Ctrl+K sends the shell its own clear-screen key (Ctrl+L —
+redraws the prompt at the top, keeps a half-typed line, runs nothing) and drops
+the scrollback; `cmd`, which has no such key, is cleared locally and ConPTY is
+told to clear its copy too.
 
 ## Data locations (userData)
 

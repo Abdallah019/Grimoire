@@ -253,6 +253,10 @@ function registerIpc(): void {
     if (typeof id !== 'string') return
     ptys.kill(id)
   })
+  on(IPC.PtyClear, (_event, id) => {
+    if (typeof id !== 'string') return
+    ptys.clear(id)
+  })
 
   handle(IPC.LibraryList, (_event, kind) => library.list(kind as LibraryKind))
   handle(IPC.LibrarySave, (_event, kind, item) =>

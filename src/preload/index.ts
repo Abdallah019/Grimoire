@@ -35,6 +35,9 @@ const api: RendererApi = {
     kill: (id) => {
       ipcRenderer.send(IPC.PtyKill, id)
     },
+    clear: (id) => {
+      ipcRenderer.send(IPC.PtyClear, id)
+    },
     onData: (listener) => subscribe<[string, string]>(IPC.PtyData, listener),
     onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener),
     onTitle: (listener) => subscribe<[string, string]>(IPC.PtyTitle, listener),

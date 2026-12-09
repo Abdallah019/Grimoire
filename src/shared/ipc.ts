@@ -12,6 +12,9 @@ export const IPC = {
   PtyResize: 'pty:resize',
   // send: (id: string)
   PtyKill: 'pty:kill',
+  // send: (id: string) — after the renderer cleared its screen, make ConPTY drop
+  // its copy too (Windows; a no-op elsewhere)
+  PtyClear: 'pty:clear',
   // event: (id: string, data: string)
   PtyData: 'pty:data',
   // event: (id: string, exitCode: number)

@@ -305,6 +305,15 @@ export class PtyManager {
     this.ptys.get(id)?.resize(cols, rows)
   }
 
+  /** Make ConPTY drop its copy of the screen (node-pty: a no-op off Windows). */
+  clear(id: string): void {
+    try {
+      this.ptys.get(id)?.clear()
+    } catch {
+      // pty may be mid-exit
+    }
+  }
+
   kill(id: string): void {
     const proc = this.ptys.get(id)
     if (!proc) return

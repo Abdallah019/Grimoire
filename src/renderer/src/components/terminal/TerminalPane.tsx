@@ -122,6 +122,34 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     searchRef.current = search
     serializeRef.current = serialize
 
+    // Clear (Mod+K) wipes the screen and scrollback, leaving the prompt as the
+    // top line. On macOS/Linux it is local only: xterm redraws, nothing reaches
+    // the shell. On Windows the console layer and PowerShell's line editor
+    // remember which row the prompt is on, so a local-only clear made typed
+    // text land rows below the prompt. There, cmd (which has no clear key) gets
+    // the local clear plus ConPTY told to drop its copy; every other shell gets
+    // Ctrl+L — its own clear-screen key, which keeps the line being typed and
+    // runs nothing (ADR 0002) — and the scrollback is dropped locally, also
+    // after the shell's redraw in case its clear scrolled anything up.
+    const clearTerminal = (): void => {
+      const ptyId = ptyIdRef.current
+      if (window.api.platform !== 'win32' || !ptyId) {
+        term.clear()
+        return
+      }
+      const session = propsRef.current.session
+      if (!session.sshHost && /(^|[\\/])cmd\.exe$/i.test(session.shell ?? '')) {
+        term.clear()
+        window.api.pty.clear(ptyId)
+        return
+      }
+      term.write('\x1b[3J')
+      window.api.pty.write(ptyId, '\x0c')
+      setTimeout(() => {
+        if (!disposed) term.write('\x1b[3J')
+      }, 300)
+    }
+
     const saveScrollback = (): void => {
       void window.api.terminal.saveScrollback(serialize.serialize())
     }
@@ -138,12 +166,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         setFindOpen(true)
         return false
       }
-      // Clear wipes this terminal's buffer (screen + scrollback), making the
-      // prompt the new top line. It only redraws xterm — nothing is sent to the
-      // shell, so no command runs (ADR 0002).
       if (commandMatches(event, kb, 'clear')) {
         event.preventDefault()
-        term.clear()
+        clearTerminal()
         return false
       }
       if (commandMatches(event, kb, 'saveScrollback')) {
