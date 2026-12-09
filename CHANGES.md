@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.18.2 — 2026-12-09
+
+### Fixed
+- **Windows: pinning Grimoire to the taskbar works properly.** A pinned
+  Grimoire used to open as a second, separate taskbar icon. The running window
+  now groups with its pin and Start-menu shortcut, and the "activity in a
+  background tab" notifications are shown under Grimoire's name.
+
 ## 0.18.1 — 2026-12-09
 
 ### Fixed

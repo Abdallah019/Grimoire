@@ -33,6 +33,17 @@ if (!app.isPackaged) {
   app.setPath('userData', join(app.getPath('appData'), 'Grimoire Dev'))
 }
 
+// Windows ties taskbar buttons, pinned shortcuts and toast notifications to an
+// AppUserModelID. The installer stamps its shortcuts with electron-builder's
+// appId; unless the running process claims the same id, Electron falls back to
+// "electron.app.Grimoire" — so a pinned Grimoire opens as a second, separate
+// taskbar button, and bell notifications belong to an id Windows has no
+// shortcut for and may never show. Must match `appId` in electron-builder.yml.
+// Dev keeps Electron's default (it has no installed shortcut to match).
+if (process.platform === 'win32' && app.isPackaged) {
+  app.setAppUserModelId('dev.abdullah.grimoire')
+}
+
 /**
  * The app was renamed Terminal → Grimoire, which moves the userData path.
  * Carry the user's library and state across, once, before any store loads.
