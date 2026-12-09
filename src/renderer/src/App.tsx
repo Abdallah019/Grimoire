@@ -105,6 +105,10 @@ export default function App(): ReactElement {
   const { settings } = useSettings()
   const lib = useLibrary()
   const { t, rtl } = useT()
+  // For callbacks created once (useMemo/useCallback) that show notices: always
+  // the current language.
+  const tRef = useRef(t)
+  tRef.current = t
 
   // Arrow keys move between a dialog's option buttons; Enter activates the
   // focused one. One global listener covers every dialog (see the hook).
@@ -233,7 +237,12 @@ export default function App(): ReactElement {
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
         const typer = tab ? typersRef.current.get(tab.activeSession) : undefined
         if (!typer) {
-          setNotice(`No open terminal — press ${modLabel}T to open one`)
+          setNotice(
+            tRef.current('notice.noTerminal', 'No open terminal — press {key}T to open one').replace(
+              '{key}',
+              modLabel
+            )
+          )
           return 'none'
         }
         // ADR 0002: typed verbatim, never append a newline — the user presses
@@ -335,11 +344,18 @@ export default function App(): ReactElement {
   const openInEditor = useCallback(async (): Promise<void> => {
     const cwd = await getActiveCwd()
     if (!cwd) {
-      setNotice('Open in VS Code needs a local shell tab with a folder')
+      setNotice(
+        tRef.current(
+          'notice.editorNoFolder',
+          "Open in VS Code works in local shell tabs — this tab's folder isn't known."
+        )
+      )
       return
     }
     const result = await window.api.editor.open(cwd)
-    if (result === 'failed') setNotice("Couldn't open VS Code — is it installed?")
+    if (result === 'failed') {
+      setNotice(tRef.current('notice.editorFailed', "Couldn't open VS Code — is it installed?"))
+    }
   }, [getActiveCwd])
 
   useEffect(() => {

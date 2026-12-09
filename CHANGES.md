@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.25.1 — 2026-12-10
+
+### Changed
+- **Windows wording:** Settings → Library's folder button now says **Show in
+  Explorer** on Windows (Finder on macOS).
+- The "Open in VS Code" and "No open terminal" messages are now translated
+  (Arabic), and the VS Code one explains when a tab's folder isn't known.
+
 ## 0.25.0 — 2026-12-10
 
 ### Added

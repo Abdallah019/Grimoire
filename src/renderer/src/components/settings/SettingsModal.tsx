@@ -489,7 +489,11 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
             className="btn-ghost btn-sm"
             onClick={() => void window.api.library.revealLocation()}
           >
-            {window.api.platform === 'darwin' ? 'Show in Finder' : 'Show folder'}
+            {window.api.platform === 'darwin'
+              ? t('settings.showInFinder', 'Show in Finder')
+              : window.api.platform === 'win32'
+                ? t('settings.showInExplorer', 'Show in Explorer')
+                : t('settings.showFolder', 'Show folder')}
           </button>
         </div>
         <p className="settings-hint">

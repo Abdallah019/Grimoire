@@ -13,6 +13,13 @@ const AR: Record<string, string> = {
   'topbar.newTab': 'تبويب جديد',
   'topbar.openInEditor': 'فتح المجلد الحالي في VS Code',
   'topbar.shell': 'يعمل في الجزء المحدد',
+  // notices
+  'notice.noTerminal': 'لا توجد طرفية مفتوحة — اضغط {key}T لفتح واحدة',
+  'notice.editorNoFolder': 'يعمل «فتح في VS Code» في ألسنة الطرفية المحلية — مجلد هذا اللسان غير معروف.',
+  'notice.editorFailed': 'تعذّر فتح VS Code — هل هو مثبّت؟',
+  'settings.showInFinder': 'إظهار في Finder',
+  'settings.showInExplorer': 'إظهار في المستكشف',
+  'settings.showFolder': 'إظهار المجلد',
   'shell.cmd': 'موجه الأوامر',
   'topbar.shortcuts': 'اختصارات لوحة المفاتيح',
   'topbar.settings': 'الإعدادات',
