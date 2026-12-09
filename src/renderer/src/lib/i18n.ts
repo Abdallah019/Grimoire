@@ -93,6 +93,8 @@ const AR: Record<string, string> = {
   'paste.title': 'سيُنفَّذ هذا تلقائيًا',
   'paste.warning': 'يحتوي على {n} أسطر، لذا يُنفَّذ بمجرد كتابته. راجعه أولًا.',
   'paste.confirm': 'تنفيذ على أي حال',
+  'session.sshMissing':
+    'لا يوجد عميل ssh مثبّت. في Windows، أضِفه من الإعدادات ← الميزات الاختيارية ← «OpenSSH Client»، ثم أعد فتح هذا الاتصال.',
   // folders
   'folder.newSub': 'مجلد فرعي جديد',
   'folder.new': 'مجلد جديد',

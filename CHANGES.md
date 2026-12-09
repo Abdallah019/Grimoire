@@ -5,6 +5,17 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.20.2 — 2026-12-10
+
+### Fixed
+- **Windows: saved Connections open again.** Every connection failed at once
+  with "Failed to start session: … File not found", even with ssh installed.
+  Grimoire now finds ssh the same way PowerShell does (and falls back to the
+  OpenSSH client built into Windows).
+- **Windows: a clear message when ssh isn't installed** — the pane now says to
+  add "OpenSSH Client" under Settings → Optional features, instead of a
+  cryptic error.
+
 ## 0.20.1 — 2026-12-09
 
 ### Fixed

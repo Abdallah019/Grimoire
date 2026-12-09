@@ -8,9 +8,11 @@ import { dirname, join } from 'node:path'
 import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
+import { SSH_NOT_FOUND_ERROR } from '../shared/types'
 import type { PtyCreateOptions } from '../shared/types'
 import {
   CwdTracker,
+  findWindowsSsh,
   windowsShellKind,
   windowsShellLaunch,
   windowsShellTitle,
@@ -183,8 +185,10 @@ export class PtyManager {
     const windowsKind: WindowsShellKind =
       process.platform === 'win32' && !opts.sshHost ? windowsShellKind(localShell) : 'other'
     const baseEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
+    const sshFile = opts.sshHost && process.platform === 'win32' ? findWindowsSsh() : 'ssh'
+    if (opts.sshHost && !sshFile) throw new Error(SSH_NOT_FOUND_ERROR)
     const { file, args, env } = opts.sshHost
-      ? { file: 'ssh', args: [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost], env: baseEnv }
+      ? { file: sshFile ?? 'ssh', args: [...tokenizeArgs(opts.sshOptions), '--', opts.sshHost], env: baseEnv }
       : process.platform === 'win32'
         ? windowsShellLaunch(localShell, baseEnv)
         : { file: localShell, args: [...UNIX_LOGIN_SHELL_ARGS], env: baseEnv }

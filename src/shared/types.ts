@@ -236,6 +236,12 @@ export function decodeWindowsPtyArg(argv: readonly string[]): WindowsPtyInfo | u
   return { backend, buildNumber }
 }
 
+/**
+ * pty:create rejects with this in its message when a Connection can't start
+ * because no ssh client is installed; the renderer explains how to add one.
+ */
+export const SSH_NOT_FOUND_ERROR = 'grimoire:ssh-not-found'
+
 export interface PtyCreateOptions {
   cols: number
   rows: number

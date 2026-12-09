@@ -13,6 +13,7 @@ import { themeById } from '../../lib/themes'
 import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
+import { SSH_NOT_FOUND_ERROR } from '../../../../shared/types'
 
 /** Strip a shell prompt prefix so the captured text is just the command. */
 function stripPrompt(line: string): string {
@@ -77,6 +78,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   propsRef.current = props
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  const tRef = useRef(t)
+  tRef.current = t
   // Whether we've already flagged background activity since the last focus.
   const activityNotifiedRef = useRef(false)
 
@@ -292,7 +295,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         if (disposed) return
         // pty:create can reject (e.g. main refused an invalid ssh host) —
         // a blank dead pane with no explanation is not acceptable.
-        const message = err instanceof Error ? err.message : String(err)
+        const raw = err instanceof Error ? err.message : String(err)
+        const message = raw.includes(SSH_NOT_FOUND_ERROR)
+          ? tRef.current(
+              'session.sshMissing',
+              'no ssh client is installed. On Windows, add one in Settings → Optional features → “OpenSSH Client”, then reopen this connection.'
+            )
+          : raw
         term.write(
           `\x1b[31mFailed to start session:\x1b[0m ${message}\r\npress any key to close\r\n`
         )

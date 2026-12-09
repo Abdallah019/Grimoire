@@ -48,6 +48,19 @@ function pathDirs(): string[] {
     .filter(Boolean)
 }
 
+/**
+ * The ssh client for Connections on Windows, or undefined if none is
+ * installed. node-pty only finds a bare name on PATH when it ends in ".exe"
+ * (plain "ssh" fails with "File not found"), so resolve it here: ssh.exe on
+ * PATH first — the one typing `ssh` in PowerShell runs — then the OpenSSH
+ * client Windows ships in System32.
+ */
+export function findWindowsSsh(): string | undefined {
+  const candidates = pathDirs().map((dir) => join(dir, 'ssh.exe'))
+  candidates.push(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe'))
+  return candidates.find((exe) => existsSync(exe))
+}
+
 /** PowerShell 7+ (pwsh.exe): on PATH (incl. the Store alias) or its default folder. */
 function findPwsh(): string | undefined {
   const candidates = pathDirs().map((dir) => join(dir, 'pwsh.exe'))
