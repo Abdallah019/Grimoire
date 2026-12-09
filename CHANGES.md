@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.28.0 — 2026-12-10
+
+### Added
+- **Choose your default shell.** Settings → *Default shell for new tabs* — for
+  example Git Bash or PowerShell 7 instead of Windows PowerShell. New tabs, the
+  first tab at launch and "Open in Grimoire" use it, and the New Tab dialog
+  starts with it selected. Tabs already open keep their shell.
+
 ## 0.27.2 — 2026-12-10
 
 ### Fixed

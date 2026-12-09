@@ -41,6 +41,8 @@ const AR: Record<string, string> = {
   'mouse.dropFiles.keys': 'أفلت ملفات أو مجلدات على الطرفية',
   'mouse.dropFiles.action': 'كتابة مساراتها، مقتبسة بما يناسب تلك الصدفة',
   'notice.editorFailed': 'تعذّر فتح VS Code — هل هو مثبّت؟',
+  'settings.defaultShell': 'الصدفة الافتراضية للتبويبات الجديدة',
+  'settings.defaultShellSystem': 'افتراضي النظام',
   'settings.explorerMenu': 'إضافة «فتح في Grimoire» إلى قائمة النقر بزر الماوس الأيمن في مستكشف الملفات',
   'settings.explorerMenuInstalledOnly': 'في التطبيق المثبّت فقط',
   'settings.showInFinder': 'إظهار في Finder',

@@ -669,6 +669,9 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
+    // Loaded before any window can ask for a pty: the default shell for new
+    // tabs comes from settings (pty.listShells reads them synchronously).
+    await settings.getSettings().catch(() => undefined)
     buildMenu()
     registerIpc()
     startupDone = true

@@ -9,6 +9,7 @@ import * as pty from 'node-pty'
 import type { WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
 import { SSH_NOT_FOUND_ERROR } from '../shared/types'
+import { currentSettings } from './settings'
 import type { PtyCreateOptions, PtyCreated } from '../shared/types'
 import {
   CwdTracker,
@@ -20,9 +21,15 @@ import {
 } from './windowsShell'
 import type { WindowsShellKind } from './windowsShell'
 
-function defaultShell(): string {
+/** The OS's default shell: Windows PowerShell, or the user's $SHELL. */
+function systemShell(): string {
   if (process.platform === 'win32') return 'powershell.exe'
   return process.env.SHELL || '/bin/bash'
+}
+
+/** The shell for a tab that didn't ask for one: Settings' choice, else the OS's. */
+function defaultShell(): string {
+  return listShells()[0]
 }
 
 /**
@@ -81,7 +88,18 @@ export function conptyPassthroughAvailable(): boolean {
  * renderer can never ask main to spawn an arbitrary binary.
  */
 export function listShells(): string[] {
-  const def = defaultShell()
+  const installed = installedShells()
+  // Settings' default shell goes first — but only if it's still installed.
+  const preferred = currentSettings().defaultShell
+  if (preferred && installed.includes(preferred)) {
+    return [preferred, ...installed.filter((s) => s !== preferred)]
+  }
+  return installed
+}
+
+/** Every shell that can be launched here, the OS default first. */
+function installedShells(): string[] {
+  const def = systemShell()
   if (process.platform === 'win32') {
     return [...new Set([def, ...windowsShells()])]
   }

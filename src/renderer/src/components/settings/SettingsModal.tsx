@@ -5,6 +5,7 @@ import { loadSettingsSize, saveSettingsSize } from '../../lib/persist'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
+import { shellLabel } from '../../lib/shells'
 import {
   COMMANDS,
   bindingFromEvent,
@@ -25,6 +26,8 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
   const [summonDraft, setSummonDraft] = useState(settings.summonHotkey)
   const [libraryPath, setLibraryPath] = useState('')
+  // Installed shells, for the default-shell picker.
+  const [shellOptions, setShellOptions] = useState<string[]>([])
   const [status, setStatus] = useState<string | null>(null)
   const [appVersion, setAppVersion] = useState('')
   // File Explorer's "Open in Grimoire" entry (Windows; installed app only).
@@ -75,6 +78,7 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
     void window.api.app.getVersion().then(setAppVersion)
+    void window.api.shells.list().then(setShellOptions)
     if (window.api.platform === 'win32') void window.api.explorerMenu.get().then(setExplorerMenuState)
   }, [])
 
@@ -319,6 +323,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         >
           <option value="en">English</option>
           <option value="ar">العربية</option>
+        </select>
+
+        <label className="field-label" htmlFor="set-default-shell">
+          {t('settings.defaultShell', 'Default shell for new tabs')}
+        </label>
+        <select
+          id="set-default-shell"
+          className="field-input"
+          value={shellOptions.includes(settings.defaultShell) ? settings.defaultShell : ''}
+          onChange={(e) => update({ defaultShell: e.target.value })}
+        >
+          <option value="">{t('settings.defaultShellSystem', 'System default')}</option>
+          {shellOptions.map((s) => (
+            <option key={s} value={s}>
+              {shellLabel(s, t)}
+            </option>
+          ))}
         </select>
 
         <label className="field-label">{t('settings.theme', 'Theme')}</label>

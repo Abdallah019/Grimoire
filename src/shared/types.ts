@@ -145,6 +145,11 @@ export interface AppSettings {
    * uses its built-in default (see renderer lib/keybindings.ts).
    */
   keybindings: Record<string, string>
+  /**
+   * Shell for new tabs (a shell-list entry from main), or '' for the system
+   * default. Ignored if it's no longer installed.
+   */
+  defaultShell: string
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -157,7 +162,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rightClickPaste: false,
   restoreTabsOnLaunch: true,
   language: 'en',
-  keybindings: {}
+  keybindings: {},
+  defaultShell: ''
 }
 
 /**

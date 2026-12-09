@@ -126,10 +126,11 @@ export default function App(): ReactElement {
     return () => clearTimeout(timer)
   }, [notice])
 
-  // The new-tab dialog's shell list never changes during a run; load it once.
+  // The installed shells (default first) for the new-tab dialog and the top-bar
+  // pill. Reloaded when Settings changes the default shell, which reorders it.
   useEffect(() => {
     void window.api.shells.list().then(setShells)
-  }, [])
+  }, [settings.defaultShell])
 
   // Theme drives the chrome CSS variables app-wide.
   useEffect(() => {
