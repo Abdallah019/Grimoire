@@ -160,6 +160,76 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keybindings: {}
 }
 
+/**
+ * What xterm needs to know about a Windows pty (its `windowsPty` option).
+ * Undefined off Windows, where none of these heuristics apply.
+ */
+export interface WindowsPtyInfo {
+  backend: 'conpty' | 'winpty'
+  buildNumber: number
+}
+
+/**
+ * The Windows build where node-pty switches from winpty to ConPTY. node-pty makes
+ * the same check internally against os.release(), so deriving our value from the
+ * same string keeps the two in agreement about which backend is actually running.
+ */
+const CONPTY_MIN_BUILD = 18309
+
+/** ConPTY reflows wrapped lines itself from this build on. */
+const CONPTY_REFLOW_BUILD = 21376
+
+/**
+ * Derive xterm's `windowsPty` option from `os.release()` ("10.0.19045").
+ *
+ * xterm gates two Windows-only behaviors on this option, and both matter for
+ * full-screen TUIs that redraw constantly:
+ *
+ * - **Resize.** ConPTY reprints its whole view of the screen after a resize, so
+ *   xterm must append blank rows. Told nothing, xterm assumes a Unix pty and
+ *   instead pulls lines back *out of* scrollback to fill the new rows — which
+ *   ConPTY then reprints on top of, duplicating some lines and losing others.
+ * - **Reflow.** Below build {@link CONPTY_REFLOW_BUILD} ConPTY rewraps long lines
+ *   itself. xterm must not rewrap them a second time or the text is garbled.
+ */
+export function windowsPtyInfo(
+  platform: string,
+  osRelease: string
+): WindowsPtyInfo | undefined {
+  if (platform !== 'win32') return undefined
+  // "10.0.19045" → 19045. An unparseable release falls back to the oldest build
+  // that gets ConPTY: the conservative choice, since it leaves reflow disabled.
+  const parsed = Number(osRelease.split('.')[2])
+  const buildNumber = Number.isInteger(parsed) && parsed > 0 ? parsed : CONPTY_MIN_BUILD
+  return {
+    backend: buildNumber >= CONPTY_MIN_BUILD ? 'conpty' : 'winpty',
+    buildNumber
+  }
+}
+
+/**
+ * Command-line switch main hands the preload (via `additionalArguments`) carrying
+ * the {@link WindowsPtyInfo}. xterm needs it when the Terminal is *constructed*,
+ * which is far too early for an async IPC round-trip, and the sandboxed preload
+ * has no `os.release()` of its own — so it travels as an argv flag instead.
+ */
+const WINDOWS_PTY_ARG = '--grimoire-windows-pty='
+
+export function encodeWindowsPtyArg(info: WindowsPtyInfo): string {
+  return `${WINDOWS_PTY_ARG}${info.backend}:${info.buildNumber}`
+}
+
+/** Read back what {@link encodeWindowsPtyArg} wrote; undefined when absent/malformed. */
+export function decodeWindowsPtyArg(argv: readonly string[]): WindowsPtyInfo | undefined {
+  const arg = argv.find((value) => value.startsWith(WINDOWS_PTY_ARG))
+  if (!arg) return undefined
+  const [backend, build] = arg.slice(WINDOWS_PTY_ARG.length).split(':')
+  const buildNumber = Number(build)
+  if (backend !== 'conpty' && backend !== 'winpty') return undefined
+  if (!Number.isInteger(buildNumber) || buildNumber <= 0) return undefined
+  return { backend, buildNumber }
+}
+
 export interface PtyCreateOptions {
   cols: number
   rows: number

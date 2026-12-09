@@ -6,7 +6,8 @@ import type {
   LibraryItemMap,
   PtyCreateOptions,
   RunLogEntry,
-  UsageMap
+  UsageMap,
+  WindowsPtyInfo
 } from '../shared/types'
 
 export interface BackupEntry {
@@ -40,6 +41,8 @@ export interface SaveConflict {
 /** The complete surface exposed to the renderer via contextBridge as `window.api`. */
 export interface RendererApi {
   platform: NodeJS.Platform
+  /** xterm's `windowsPty` option for this machine; undefined off Windows. */
+  windowsPty: WindowsPtyInfo | undefined
   pty: {
     create(opts: PtyCreateOptions): Promise<string>
     write(id: string, data: string): void

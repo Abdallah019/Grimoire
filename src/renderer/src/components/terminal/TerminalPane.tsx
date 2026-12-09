@@ -89,6 +89,10 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       fontFamily: settingsRef.current.fontFamily,
       fontSize: settingsRef.current.fontSize,
       scrollback: settingsRef.current.scrollback,
+      // Windows only: ConPTY reprints the screen and rewraps long lines itself.
+      // Left unset, xterm treats it like a Unix pty and redoes both — garbling
+      // wrapped output and eating the scrollback of anything that redraws a lot.
+      windowsPty: window.api.windowsPty,
       theme: themeById(settingsRef.current.themeId).xterm
     })
     const fit = new FitAddon()

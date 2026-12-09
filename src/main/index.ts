@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, release } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BrowserWindow, Menu, app, clipboard, dialog, globalShortcut, ipcMain, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
+import { encodeWindowsPtyArg, windowsPtyInfo } from '../shared/types'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
 import * as activity from './activity'
 import * as config from './config'
@@ -102,6 +103,10 @@ function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
   })
 }
 
+// Derived from the same os.release() string node-pty checks, so both layers agree
+// on which backend is running. Constant for the life of the process.
+const windowsPty = windowsPtyInfo(process.platform, release())
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -115,7 +120,11 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      // xterm has to be told it is driving a Windows pty before the first line of
+      // output arrives, so the fact rides in on argv rather than an async call.
+      // Empty (and absent from argv) on macOS/Linux.
+      additionalArguments: windowsPty ? [encodeWindowsPtyArg(windowsPty)] : []
     }
   })
   trustedSenders.add(win.webContents)

@@ -5,6 +5,16 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.17.0 — 2026-07-31
+
+### Fixed
+- **Windows: garbled output and lost scrollback in long-running, full-screen
+  tools** (Claude Code, and anything else that redraws the whole screen). Grimoire
+  now tells the terminal it is talking to a Windows pty, so it stops re-wrapping
+  lines Windows had already wrapped and stops pulling text back out of the
+  scrollback on every resize. Text stays complete and you can scroll back through
+  it again. macOS and Linux are unaffected.
+
 ## 0.16.0 — 2026-06-22
 
 ### Changed

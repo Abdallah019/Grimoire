@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
+import { decodeWindowsPtyArg } from '../shared/types'
 import type { RendererApi } from './api'
 
 // Sandbox-safe: only 'electron' plus bundled shared code; no other Node APIs.
@@ -20,6 +21,9 @@ function subscribe<Args extends unknown[]>(
 
 const api: RendererApi = {
   platform: process.platform,
+  // Static platform facts like `platform` above — read straight from argv so a
+  // pane can configure xterm synchronously as it mounts.
+  windowsPty: decodeWindowsPtyArg(process.argv),
   pty: {
     create: (opts) => ipcRenderer.invoke(IPC.PtyCreate, opts),
     write: (id, data) => {
