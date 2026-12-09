@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.20.4 — 2026-12-10
+
+### Fixed
+- **Right-click paste no longer pastes twice in Claude Code** (and other
+  full-screen programs). Right-click used to type the clipboard in as if it
+  were fast keystrokes; it now pastes exactly like a keyboard paste, so the
+  program knows it was a paste and inserts it once.
+
 ## 0.20.3 — 2026-12-10
 
 ### Fixed

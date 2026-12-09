@@ -212,14 +212,18 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     container.addEventListener('paste', onPaste, true)
 
-    // Right-click paste (gap 7): read the OS clipboard and route it like a paste.
+    // Right-click paste (gap 7): read the OS clipboard and paste it exactly as a
+    // keyboard paste would — through xterm's paste, so a program that enabled
+    // bracketed paste (Claude Code, vim, modern shells) receives it marked as a
+    // paste. Typed in raw instead, it looked like fast keystrokes, and Claude
+    // Code inserted it twice.
     const onContextMenu = (event: MouseEvent): void => {
       if (!settingsRef.current.rightClickPaste) return
       event.preventDefault()
       void window.api.clipboard.read().then((text) => {
-        if (!text) return
+        if (!text || disposed) return
         if (/[\r\n]/.test(text)) setPendingPaste(text)
-        else propsRef.current.onInput(text)
+        else term.paste(text)
       })
     }
     container.addEventListener('contextmenu', onContextMenu)
