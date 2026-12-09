@@ -5,6 +5,13 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.26.1 — 2026-12-10
+
+### Changed
+- Internal: automated tests (`npm test`) now guard the Windows shell support —
+  folder tracking, dropped-path quoting, PowerShell history and window
+  placement. Nothing changes in how the app works.
+
 ## 0.26.0 — 2026-12-10
 
 ### Added
