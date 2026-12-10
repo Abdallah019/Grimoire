@@ -13,9 +13,15 @@ import { themeById } from '../../lib/themes'
 import { addSessionCommand } from '../../lib/persist'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
+import { SSH_NOT_FOUND_ERROR } from '../../../../shared/types'
+import { shellPath } from '../../lib/shells'
 
 /** Strip a shell prompt prefix so the captured text is just the command. */
 function stripPrompt(line: string): string {
+  // cmd.exe's prompt ("C:\Users\me>") has no space before the command, so the
+  // generic rule below would keep the prompt as part of it.
+  const cmd = line.match(/^[A-Za-z]:\\[^>]*>(.*)$/)
+  if (cmd) return cmd[1].trim()
   const m = line.match(/^.*?[#$%>]\s+(.*)$/)
   return (m ? m[1] : line).trim()
 }
@@ -28,7 +34,8 @@ interface TerminalPaneProps {
   /** Bumped by App when DOM focus should return to this pane (if focused). */
   focusSignal: number
   onFocus(): void
-  onPtyCreated(ptyId: string): void
+  /** shell: the shell main actually launched (undefined for ssh). */
+  onPtyCreated(ptyId: string, shell: string | undefined): void
   onExited(): void
   /** Foreground process name or OSC title — App shows it on the tab. */
   onTitle(title: string): void
@@ -73,6 +80,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
   propsRef.current = props
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  const tRef = useRef(t)
+  tRef.current = t
   // Whether we've already flagged background activity since the last focus.
   const activityNotifiedRef = useRef(false)
 
@@ -82,6 +91,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
 
     let disposed = false
     let exited = false
+    // When this pane last raised a bell notification (throttle, see onBell).
+    let lastBellNotice = 0
 
     const term = new Terminal({
       allowProposedApi: true,
@@ -89,6 +100,10 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       fontFamily: settingsRef.current.fontFamily,
       fontSize: settingsRef.current.fontSize,
       scrollback: settingsRef.current.scrollback,
+      // Windows only: ConPTY reprints the screen and rewraps long lines itself.
+      // Left unset, xterm treats it like a Unix pty and redoes both — garbling
+      // wrapped output and eating the scrollback of anything that redraws a lot.
+      windowsPty: window.api.windowsPty,
       theme: themeById(settingsRef.current.themeId).xterm
     })
     const fit = new FitAddon()
@@ -111,6 +126,34 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     searchRef.current = search
     serializeRef.current = serialize
 
+    // Clear (Mod+K) wipes the screen and scrollback, leaving the prompt as the
+    // top line. On macOS/Linux it is local only: xterm redraws, nothing reaches
+    // the shell. On Windows the console layer and PowerShell's line editor
+    // remember which row the prompt is on, so a local-only clear made typed
+    // text land rows below the prompt. There, cmd (which has no clear key) gets
+    // the local clear plus ConPTY told to drop its copy; every other shell gets
+    // Ctrl+L — its own clear-screen key, which keeps the line being typed and
+    // runs nothing (ADR 0002) — and the scrollback is dropped locally, also
+    // after the shell's redraw in case its clear scrolled anything up.
+    const clearTerminal = (): void => {
+      const ptyId = ptyIdRef.current
+      if (window.api.platform !== 'win32' || !ptyId) {
+        term.clear()
+        return
+      }
+      const session = propsRef.current.session
+      if (!session.sshHost && /(^|[\\/])cmd\.exe$/i.test(session.shell ?? '')) {
+        term.clear()
+        window.api.pty.clear(ptyId)
+        return
+      }
+      term.write('\x1b[3J')
+      window.api.pty.write(ptyId, '\x0c')
+      setTimeout(() => {
+        if (!disposed) term.write('\x1b[3J')
+      }, 300)
+    }
+
     const saveScrollback = (): void => {
       void window.api.terminal.saveScrollback(serialize.serialize())
     }
@@ -127,12 +170,9 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         setFindOpen(true)
         return false
       }
-      // Clear wipes this terminal's buffer (screen + scrollback), making the
-      // prompt the new top line. It only redraws xterm — nothing is sent to the
-      // shell, so no command runs (ADR 0002).
       if (commandMatches(event, kb, 'clear')) {
         event.preventDefault()
-        term.clear()
+        clearTerminal()
         return false
       }
       if (commandMatches(event, kb, 'saveScrollback')) {
@@ -171,17 +211,32 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         const sel = term.getSelection()
         if (sel) void window.api.clipboard.write(sel)
       }),
-      // A bell in a background tab is a finished/attention signal (gap 3).
+      // A bell is a "finished / needs you" signal (gap 3) — Claude Code rings
+      // it when it's done or waiting for input. Notify when it would otherwise
+      // be missed: the tab is in the background, or Grimoire itself isn't the
+      // focused window (then the taskbar icon flashes too). At most one per
+      // pane every 10 s, so a chatty program can't flood. Clicking the
+      // notification brings Grimoire forward on this pane.
       term.onBell(() => {
-        if (!propsRef.current.tabActive && typeof Notification !== 'undefined') {
-          try {
-            // Local OS notification only — no network (ADR 0003).
-            new Notification('Grimoire', {
-              body: `Activity in ${propsRef.current.session.sshHost ?? 'a background tab'}`
-            })
-          } catch {
-            // notifications unavailable — ignore
+        const away = !propsRef.current.tabActive || !document.hasFocus()
+        if (!away) return
+        if (!document.hasFocus()) window.api.window.requestAttention()
+        const now = Date.now()
+        if (typeof Notification === 'undefined' || now - lastBellNotice < 10_000) return
+        lastBellNotice = now
+        try {
+          const session = propsRef.current.session
+          const name = session.customTitle || session.title || session.sshHost || 'Grimoire'
+          // Local OS notification only — no network (ADR 0003).
+          const notice = new Notification('Grimoire', {
+            body: tRef.current('notify.bell', '{name} needs your attention').replace('{name}', name)
+          })
+          notice.onclick = () => {
+            window.api.window.focus()
+            propsRef.current.onFocus()
           }
+        } catch {
+          // notifications unavailable — ignore
         }
       })
     ]
@@ -201,30 +256,60 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     container.addEventListener('paste', onPaste, true)
 
-    // Right-click paste (gap 7): read the OS clipboard and route it like a paste.
+    // Right-click paste (gap 7): read the OS clipboard and paste it exactly as a
+    // keyboard paste would — through xterm's paste, so a program that enabled
+    // bracketed paste (Claude Code, vim, modern shells) receives it marked as a
+    // paste. Typed in raw instead, it looked like fast keystrokes, and Claude
+    // Code inserted it twice.
     const onContextMenu = (event: MouseEvent): void => {
       if (!settingsRef.current.rightClickPaste) return
       event.preventDefault()
       void window.api.clipboard.read().then((text) => {
-        if (!text) return
+        if (!text || disposed) return
         if (/[\r\n]/.test(text)) setPendingPaste(text)
-        else propsRef.current.onInput(text)
+        else term.paste(text)
       })
     }
     container.addEventListener('contextmenu', onContextMenu)
 
+    // Dropping files or folders onto the pane types their paths, quoted for
+    // this pane's shell (as Windows Terminal and Terminal.app do). It goes in
+    // as a paste, so a program that asked for bracketed paste (Claude Code
+    // takes dropped image paths) sees one. Nothing runs until Enter (ADR 0002).
+    const onDragOver = (event: DragEvent): void => {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+    const onDrop = (event: DragEvent): void => {
+      const files = Array.from(event.dataTransfer?.files ?? [])
+      if (files.length === 0) return
+      event.preventDefault()
+      const session = propsRef.current.session
+      const shell = session.sshHost ? undefined : session.shell
+      const paths = files.map((file) => window.api.files.pathFor(file)).filter(Boolean)
+      if (paths.length === 0) return
+      term.paste(paths.map((p) => shellPath(p, shell, window.api.platform)).join(' '))
+      term.focus()
+    }
+    container.addEventListener('dragover', onDragOver)
+    container.addEventListener('drop', onDrop)
+
     const unsubscribers: Array<() => void> = []
 
+    // The size the pty starts at. Resizes while it is starting are dropped by
+    // onResize (no pty id yet), so it is caught up once the id arrives below.
+    const startSize = { cols: term.cols, rows: term.rows }
     window.api.pty
       .create({
-        cols: term.cols,
-        rows: term.rows,
+        cols: startSize.cols,
+        rows: startSize.rows,
         sshHost: propsRef.current.session.sshHost,
         sshOptions: propsRef.current.session.sshOptions,
         cwd: propsRef.current.session.cwd,
         shell: propsRef.current.session.shell
       })
-      .then((ptyId) => {
+      .then(({ id: ptyId, shell: launchedShell }) => {
         if (disposed) {
           // Effect was cleaned up (e.g. StrictMode double-mount) before the
           // pty id arrived; reap it so no orphan shell survives.
@@ -232,7 +317,14 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
           return
         }
         ptyIdRef.current = ptyId
-        propsRef.current.onPtyCreated(ptyId)
+        // If the pane changed size while the shell was starting (layout
+        // settling, a scrollbar appearing), the pty still has the old size and
+        // full-screen programs like Claude Code draw for the wrong width — their
+        // full-width lines wrap and redraws land on top of each other. Sync it.
+        if (term.cols !== startSize.cols || term.rows !== startSize.rows) {
+          window.api.pty.resize(ptyId, term.cols, term.rows)
+        }
+        propsRef.current.onPtyCreated(ptyId, launchedShell)
         propsRef.current.registerTyper((text) => {
           // Multi-line text would execute line-by-line — confirm it first,
           // exactly like a paste (ADR 0002 transparency).
@@ -284,7 +376,13 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
         if (disposed) return
         // pty:create can reject (e.g. main refused an invalid ssh host) —
         // a blank dead pane with no explanation is not acceptable.
-        const message = err instanceof Error ? err.message : String(err)
+        const raw = err instanceof Error ? err.message : String(err)
+        const message = raw.includes(SSH_NOT_FOUND_ERROR)
+          ? tRef.current(
+              'session.sshMissing',
+              'no ssh client is installed. On Windows, add one in Settings → Optional features → “OpenSSH Client”, then reopen this connection.'
+            )
+          : raw
         term.write(
           `\x1b[31mFailed to start session:\x1b[0m ${message}\r\npress any key to close\r\n`
         )
@@ -311,6 +409,8 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       observer.disconnect()
       container.removeEventListener('paste', onPaste, true)
       container.removeEventListener('contextmenu', onContextMenu)
+      container.removeEventListener('dragover', onDragOver)
+      container.removeEventListener('drop', onDrop)
       propsRef.current.registerTyper(null)
       for (const unsubscribe of unsubscribers) unsubscribe()
       for (const disposable of disposables) disposable.dispose()

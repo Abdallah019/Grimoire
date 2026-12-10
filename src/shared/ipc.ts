@@ -4,7 +4,7 @@
  * Event channels push main → renderer via webContents.send.
  */
 export const IPC = {
-  // invoke: (opts: PtyCreateOptions) => string (pty id)
+  // invoke: (opts: PtyCreateOptions) => PtyCreated (pty id + the shell it ran)
   PtyCreate: 'pty:create',
   // send: (id: string, data: string)
   PtyWrite: 'pty:write',
@@ -12,6 +12,9 @@ export const IPC = {
   PtyResize: 'pty:resize',
   // send: (id: string)
   PtyKill: 'pty:kill',
+  // send: (id: string) — after the renderer cleared its screen, make ConPTY drop
+  // its copy too (Windows; a no-op elsewhere)
+  PtyClear: 'pty:clear',
   // event: (id: string, data: string)
   PtyData: 'pty:data',
   // event: (id: string, exitCode: number)
@@ -126,5 +129,20 @@ export const IPC = {
 
   // event: (isFullScreen: boolean) — pushed on OS full-screen enter/leave and
   // once on load, so the chrome can reclaim the macOS traffic-light padding.
-  WindowFullScreen: 'window:fullScreen'
+  WindowFullScreen: 'window:fullScreen',
+  // send: () — bring this window to the front (clicking a bell notification)
+  WindowFocus: 'window:focus',
+  // send: () — flash the taskbar/dock icon if the window isn't focused (a bell)
+  WindowAttention: 'window:attention',
+  // invoke: () => string  (a folder Grimoire was launched to open via
+  // `--open-folder` — File Explorer's "Open in Grimoire" — or ''; consumed)
+  OpenFolderTake: 'app:takeOpenFolder',
+  // event: () — "Open in Grimoire" while running: call OpenFolderTake now. (A
+  // ping, not the path, so a renderer still loading can't miss it: the folder
+  // waits in main until taken, once.)
+  OpenFolder: 'app:openFolder',
+  // invoke: () => 'on' | 'off' | 'unsupported'  (File Explorer right-click entry)
+  ExplorerMenuGet: 'explorerMenu:get',
+  // invoke: (enabled: boolean) => 'on' | 'off' | 'unsupported'
+  ExplorerMenuSet: 'explorerMenu:set'
 } as const

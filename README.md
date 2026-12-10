@@ -22,8 +22,8 @@ Grimoire ships as a normal per-platform installer:
 
 | Platform | Installer | Installs to |
 |---|---|---|
-| **Windows** | `Grimoire Setup 0.16.0.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
-| **macOS** | `Grimoire-0.16.0.dmg` | `/Applications/Grimoire.app` |
+| **Windows** | `Grimoire Setup 0.28.1.exe` (NSIS) | `%LOCALAPPDATA%\Programs\Grimoire` |
+| **macOS** | `Grimoire-0.28.1.dmg` | `/Applications/Grimoire.app` |
 
 The installer is **built once on a build machine** (which has the source + a
 compiler toolchain). The machines you actually run Grimoire on receive **only the
@@ -48,10 +48,16 @@ cross-building is not reliable and yields a terminal that won't start.
 
 - **Windows:** install Node.js 20+ with the *Tools for Native Modules* option
   (Python + Visual Studio C++ Build Tools), then `npm install && npm run dist` →
-  `dist\Grimoire Setup 0.16.0.exe`.
+  `dist\Grimoire Setup 0.28.1.exe`. `scripts/stageConpty.cjs` puts node-pty's
+  bundled `conpty.dll` next to the addon that loads it — that dll is what runs
+  ConPTY in passthrough mode, so full-screen programs aren't repainted (and
+  truncated) by Windows' own console layer. It runs after `npm install` (for
+  `npm run dev`) and as electron-builder's `afterExtract` hook, i.e. *after*
+  packaging's native rebuild, which could otherwise delete it. It ships
+  unpacked from the asar via the existing `node-pty` `asarUnpack` rule.
 - **macOS:** install Node.js 20+ and Xcode Command Line Tools
   (`xcode-select --install`), then `npm install && npm run dist` →
-  `dist/Grimoire-0.16.0.dmg`. The `afterSign` step ad-hoc re-signs the bundle
+  `dist/Grimoire-0.28.1.dmg`. The `afterSign` step ad-hoc re-signs the bundle
   (required on Apple Silicon after the Electron fuses step); it is skipped on
   non-macOS builds.
 
@@ -65,6 +71,7 @@ the workflow added.
 npm install        # also rebuilds node-pty against Electron
 npm run dev        # dev app with HMR
 npm run typecheck  # both tsconfig projects
+npm test           # unit tests (tests/*.test.ts, Node's built-in runner — no extra deps)
 npm run build      # production build into out/
 npm run dist       # package installers into dist/ (dmg/nsis/AppImage)
 ```
@@ -96,6 +103,42 @@ Key invariants:
 - **ADR 0003** — "secure" means offline-only: zero network calls at runtime, no
   telemetry, no auto-update. All data is plain JSON on disk.
 
+**Shells on Windows.** The new-tab picker offers Windows PowerShell (the default)
+and cmd, plus **PowerShell 7**, **Git Bash** and each **WSL** distro when they are
+installed — detected once per launch (`src/main/windowsShell.ts`), so it never
+lists one that isn't there. Docker/Rancher Desktop's internal WSL VMs are hidden.
+**Settings → Default shell for new tabs** picks which one Ctrl+T, the first tab
+and "Open in Grimoire" use (on every platform); a tab keeps the shell it was
+opened with, even after the default changes.
+
+**Current folder on Windows.** macOS/Linux read a shell's working directory from
+the OS; Windows can't. So, like Windows Terminal, local **PowerShell**, **cmd**
+and **Git Bash** tabs start with a tiny prompt hook (`src/main/windowsShell.ts` —
+for Git Bash a `PROMPT_COMMAND`) that prints the
+folder as an invisible OSC 9;9 escape on every prompt, and main reads it back
+from the output. That's what lets splits, new tabs and *Open in VS Code* follow
+the folder you `cd` into. The hook only wraps your prompt — your profile still
+loads, nothing is typed or run in the session — and a reported folder is used
+only if it exists. Side effect: PowerShell starts without its copyright banner.
+WSL tabs don't report their folder, so splits from them start in your home
+folder; nor does Git Bash if your `~/.bashrc` *replaces* `PROMPT_COMMAND`.
+
+**"Open in Grimoire" in File Explorer.** Settings → *Add "Open in Grimoire" to
+File Explorer's right-click menu* (installed app only) adds per-user registry
+entries (`src/main/explorerMenu.ts`) for folders, folder backgrounds and drives.
+They run `Grimoire.exe --open-folder "<folder>\."`, which opens a tab there — or
+a new tab in the running Grimoire. The uninstaller removes them
+(`build/installer.nsh`), but updates leave them in place. On Windows 11 the
+entry is under *Show more options*.
+
+**Clearing on Windows.** On macOS/Linux, Ctrl/⌘+K only redraws Grimoire's
+screen. On Windows the console layer and PowerShell's line editor remember
+where the prompt was, so a purely local clear made typed text appear rows below
+the prompt. There Ctrl+K sends the shell its own clear-screen key (Ctrl+L —
+redraws the prompt at the top, keeps a half-typed line, runs nothing) and drops
+the scrollback; `cmd`, which has no such key, is cleared locally and ConPTY is
+told to clear its copy too.
+
 ## Data locations (userData)
 
 ```
@@ -103,6 +146,7 @@ library/{snippets,runbooks,connections}/<id>.json   portable items — share by 
 state/values.json                                   last-used placeholder values (per machine)
 state/usage.json                                    recency stats for palette ordering
 state/settings.json                                 theme/font settings
+state/window.json                                   window size, position, maximized
 ```
 
 Library files are deliberately human-readable and human-editable; invalid files are
@@ -139,3 +183,16 @@ specific folders (or *Select all*) and bundle just those into one JSON file.
 Drag the **sidebar's right edge** to widen it, and the **Settings window's
 bottom-right corner** to resize it — both are clamped to sane min/max and
 remember their size per machine.
+
+The window reopens where you left it — size, position and maximized state
+(`state/window.json`). If that spot is no longer on any screen (say, a monitor
+was unplugged), it keeps the size and lets the OS place it.
+
+**Drop files or folders onto a terminal** to type their paths, quoted the way
+that pane's shell reads them (`"C:\My Files\a.png"` in PowerShell/cmd,
+`'/c/My Files/a.png'` in Git Bash, `/mnt/c/…` in WSL). It arrives as a paste,
+so nothing runs until you press Enter.
+
+The pill next to **+** in the top bar shows what the focused pane is running —
+e.g. *Windows PowerShell*, *Git Bash*, *Ubuntu (WSL)* or *ssh user@host*. Hover
+it for the full path.

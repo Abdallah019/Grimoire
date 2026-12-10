@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { dialog, shell } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { Connection, ItemValues, LibraryItemMap, LibraryKind, Placeholder, RunbookStep } from '../shared/types'
-import { atomicWrite } from './jsonStore'
+import { atomicWrite, retryWhileLocked } from './jsonStore'
 import * as values from './values'
 
 const KINDS: readonly string[] = ['snippets', 'runbooks', 'connections']
@@ -558,7 +558,8 @@ export async function remove(kind: LibraryKind, id: string): Promise<void> {
     const content = await readFile(filePath, 'utf8')
     lastOwnWriteAt = Date.now()
     await moveToTrash(kind, id, content)
-    await unlink(filePath)
+    // Windows may briefly hold the file open (antivirus, indexer) — retry.
+    await retryWhileLocked(() => unlink(filePath))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   }

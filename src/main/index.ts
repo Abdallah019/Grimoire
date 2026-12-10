@@ -1,22 +1,26 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, release } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BrowserWindow, Menu, app, clipboard, dialog, globalShortcut, ipcMain, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from 'electron'
 import { IPC } from '../shared/ipc'
+import { encodeWindowsPtyArg, windowsPtyInfo } from '../shared/types'
 import type { AppSettings, LibraryItemMap, LibraryKind, PtyCreateOptions } from '../shared/types'
 import * as activity from './activity'
 import * as config from './config'
 import { readShellHistory } from './history'
 import * as library from './library'
-import { PtyManager, listShells } from './pty'
+import { PtyManager, conptyPassthroughAvailable, listShells } from './pty'
 import * as runlog from './runlog'
 import * as secrets from './secrets'
 import * as settings from './settings'
 import * as usage from './usage'
 import * as values from './values'
+import { loadWindowState, trackWindowState } from './windowState'
+import { getExplorerMenu, setExplorerMenu } from './explorerMenu'
+import { openFolderFromArgv } from './openFolderArg'
 
 const ptys = new PtyManager()
 // Only webContents created by createWindow may use our IPC surface.
@@ -30,6 +34,17 @@ const trustedSenders = new WeakSet<WebContents>()
 if (!app.isPackaged) {
   app.setName('Grimoire Dev')
   app.setPath('userData', join(app.getPath('appData'), 'Grimoire Dev'))
+}
+
+// Windows ties taskbar buttons, pinned shortcuts and toast notifications to an
+// AppUserModelID. The installer stamps its shortcuts with electron-builder's
+// appId; unless the running process claims the same id, Electron falls back to
+// "electron.app.Grimoire" — so a pinned Grimoire opens as a second, separate
+// taskbar button, and bell notifications belong to an id Windows has no
+// shortcut for and may never show. Must match `appId` in electron-builder.yml.
+// Dev keeps Electron's default (it has no installed shortcut to match).
+if (process.platform === 'win32' && app.isPackaged) {
+  app.setAppUserModelId('dev.abdullah.grimoire')
 }
 
 /**
@@ -56,18 +71,58 @@ function migrateLegacyUserData(): void {
 }
 migrateLegacyUserData()
 
+/** `dir` if it is an existing directory, else ''. */
+function existingDirOrEmpty(dir: string): string {
+  if (!dir) return ''
+  try {
+    return statSync(dir).isDirectory() ? dir : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * A folder to open in a new tab, asked for with `--open-folder` (File
+ * Explorer's "Open in Grimoire", see explorerMenu.ts) — at launch, or by a
+ * second launch. It waits here until the renderer takes it (OpenFolderTake).
+ */
+let pendingOpenFolder = existingDirOrEmpty(openFolderFromArgv(process.argv))
+
 // Generous: a confirmed paste arrives as ONE write, so this must comfortably
 // exceed any realistic paste while still bounding a runaway sender.
 const MAX_WRITE_BYTES = 8_000_000
 
 /**
+ * VS Code's own executable on Windows: next to the `code.cmd` shim its
+ * installer puts on PATH (<install>\bin\code.cmd → <install>\Code.exe), else
+ * the default per-user or per-machine install folder. Null if not installed.
+ */
+function findVsCodeExe(): string | null {
+  const candidates: string[] = []
+  for (const entry of (process.env.PATH ?? '').split(';')) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1')
+    if (dir && existsSync(join(dir, 'code.cmd'))) candidates.push(join(dir, '..', 'Code.exe'))
+  }
+  const { LOCALAPPDATA, ProgramFiles } = process.env
+  if (LOCALAPPDATA) candidates.push(join(LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe'))
+  if (ProgramFiles) candidates.push(join(ProgramFiles, 'Microsoft VS Code', 'Code.exe'))
+  return candidates.find((exe) => existsSync(exe)) ?? null
+}
+
+/**
  * Open a folder in VS Code. macOS launches the app bundle via `open -a` so we
- * don't depend on the `code` CLI being on PATH; elsewhere we invoke `code`.
- * Local launch only — no network (ADR 0003). Resolves 'opened' once the child
- * spawns and 'failed' if VS Code (or the CLI) isn't found.
+ * don't depend on the `code` CLI being on PATH; Windows launches Code.exe
+ * itself; Linux invokes `code`. Local launch only — no network (ADR 0003).
+ * Resolves 'opened' once the child spawns and 'failed' if VS Code (or the CLI)
+ * isn't found.
  */
 function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
   if (typeof dir !== 'string' || !dir) return Promise.resolve('no-dir')
+  try {
+    if (!statSync(dir).isDirectory()) return Promise.resolve('no-dir')
+  } catch {
+    return Promise.resolve('no-dir')
+  }
   return new Promise((resolve) => {
     let settled = false
     const done = (r: 'opened' | 'failed'): void => {
@@ -82,14 +137,26 @@ function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
         const child = spawn('open', ['-a', 'Visual Studio Code', dir], { stdio: 'ignore' })
         child.once('error', () => done('failed'))
         child.once('exit', (code) => done(code === 0 ? 'opened' : 'failed'))
+      } else if (process.platform === 'win32') {
+        // Start Code.exe directly with the folder, as Explorer's "Open with Code"
+        // does. The `code.cmd` shim would need cmd.exe, which re-parses the
+        // folder name: a space splits it in two, and & or ^ in it would run as
+        // commands. A running VS Code picks the folder up from its second instance.
+        const exe = findVsCodeExe()
+        if (!exe) {
+          done('failed')
+          return
+        }
+        const child = spawn(exe, [dir], { detached: true, stdio: 'ignore' })
+        child.once('error', () => done('failed'))
+        child.once('spawn', () => {
+          child.unref()
+          done('opened')
+        })
       } else {
         // The `code` CLI signals a running instance and detaches; a missing CLI
-        // surfaces as an ENOENT 'error'. Windows needs the shell for the .cmd shim.
-        const child = spawn('code', [dir], {
-          detached: true,
-          stdio: 'ignore',
-          shell: process.platform === 'win32'
-        })
+        // surfaces as an ENOENT 'error'.
+        const child = spawn('code', [dir], { detached: true, stdio: 'ignore' })
         child.once('error', () => done('failed'))
         child.once('spawn', () => {
           child.unref()
@@ -102,10 +169,41 @@ function openInEditor(dir: string): Promise<'opened' | 'failed' | 'no-dir'> {
   })
 }
 
-function createWindow(): void {
+// Derived from the same os.release() string node-pty checks, so both layers agree
+// on which backend is running. Constant for the life of the process.
+//
+// Only the *fallback* backend needs telling: these are workarounds for Windows'
+// own ConPTY re-rendering the screen instead of forwarding it. In passthrough
+// mode (`conptyPassthroughAvailable`) the shell's real escape sequences reach
+// xterm, so the Unix defaults — reflow on resize, no wrapped-line guessing — are
+// the correct ones, exactly as on macOS. Left set, they would garble genuinely
+// wrapped lines and suppress reflow for no reason.
+const windowsPty = conptyPassthroughAvailable()
+  ? undefined
+  : windowsPtyInfo(process.platform, release())
+
+// The window being created, if any. Creating waits for the saved window state,
+// so a second launch (or macOS activate) in that moment must join it, not open
+// a second window.
+let windowCreating: Promise<void> | null = null
+// Set once the library and IPC handlers are ready, i.e. a window can work.
+let startupDone = false
+
+function createWindow(): Promise<void> {
+  windowCreating ??= buildWindow().finally(() => {
+    windowCreating = null
+  })
+  return windowCreating
+}
+
+async function buildWindow(): Promise<void> {
+  // Reopen where it was last (size, position, maximized) — see windowState.ts.
+  const { bounds, maximized } = await loadWindowState()
   const win = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    ...bounds,
+    // A maximized window is shown by maximize() below, so it never flashes at
+    // its normal size first.
+    show: !maximized,
     backgroundColor: '#1e1e22',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     // Pin traffic lights to a known position so CSS padding can match exactly.
@@ -115,10 +213,23 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      // xterm has to be told it is driving a Windows pty before the first line of
+      // output arrives, so the fact rides in on argv rather than an async call.
+      // Empty (and absent from argv) on macOS/Linux.
+      additionalArguments: windowsPty ? [encodeWindowsPtyArg(windowsPty)] : []
     }
   })
   trustedSenders.add(win.webContents)
+  if (maximized) {
+    win.maximize()
+    // Windows shows a window as it maximizes; macOS may not — never leave the
+    // app running with its only window hidden.
+    if (!win.isVisible()) win.show()
+  }
+  trackWindowState(win)
+  // A bell flashes the taskbar/dock icon (WindowAttention); stop once seen.
+  win.on('focus', () => win.flashFrame(false))
 
   // Tell the renderer about OS full-screen so it can reclaim the space reserved
   // for the macOS traffic lights (which are hidden in full screen). The initial
@@ -189,6 +300,22 @@ function registerIpc(): void {
     if (typeof id !== 'string') return
     ptys.kill(id)
   })
+  on(IPC.PtyClear, (_event, id) => {
+    if (typeof id !== 'string') return
+    ptys.clear(id)
+  })
+  on(IPC.WindowFocus, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
+  on(IPC.WindowAttention, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    // Flashes until the window is focused (Windows stops it by itself then).
+    if (win && !win.isFocused()) win.flashFrame(true)
+  })
 
   handle(IPC.LibraryList, (_event, kind) => library.list(kind as LibraryKind))
   handle(IPC.LibrarySave, (_event, kind, item) =>
@@ -250,6 +377,15 @@ function registerIpc(): void {
   handle(IPC.LibrarySkippedFiles, () => library.getSkippedFiles())
 
   handle(IPC.AppVersion, () => app.getVersion())
+
+  // File Explorer's "Open in Grimoire": the folder waiting to open, taken once.
+  handle(IPC.OpenFolderTake, () => {
+    const dir = pendingOpenFolder
+    pendingOpenFolder = ''
+    return dir
+  })
+  handle(IPC.ExplorerMenuGet, () => getExplorerMenu())
+  handle(IPC.ExplorerMenuSet, (_event, enabled) => setExplorerMenu(enabled === true))
 
   handle(IPC.ValuesGet, (_event, itemId) => values.getValues(itemId as string))
   handle(IPC.ValuesRecordUse, (_event, itemId, used) =>
@@ -323,12 +459,48 @@ function registerIpc(): void {
 }
 
 /**
+ * The NSIS uninstaller electron-builder places next to Grimoire.exe, or null
+ * when there is none (dev builds, other platforms, a hand-copied folder).
+ */
+function windowsUninstallerPath(): string | null {
+  if (process.platform !== 'win32' || !app.isPackaged) return null
+  const exe = join(dirname(app.getPath('exe')), `Uninstall ${app.getName()}.exe`)
+  return existsSync(exe) ? exe : null
+}
+
+/**
+ * Launch the Windows uninstaller silently (/S) and resolve once it started.
+ * It copies itself to %TEMP% first, waits for (or closes) Grimoire, then
+ * removes the program folder, the Start-menu/desktop shortcuts, the "Apps"
+ * entry, and %APPDATA%\Grimoire (deleteAppDataOnUninstall).
+ */
+function startWindowsUninstaller(exe: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(exe, ['/S'], { detached: true, stdio: 'ignore' })
+      child.once('error', () => resolve(false))
+      child.once('spawn', () => {
+        child.unref()
+        resolve(true)
+      })
+    } catch {
+      resolve(false)
+    }
+  })
+}
+
+/**
  * Full uninstall: macOS has no hook when an app is trashed, so the cleanup
  * the OS can't do lives here — wipe all data, trash the bundle, quit.
+ *
+ * Windows can't trash the folder of a running app (its files are in use), and
+ * doing so would orphan the shortcuts and the "Apps" entry anyway — so there
+ * the data is wiped here and the real uninstaller removes the app itself.
  */
 async function uninstall(win: BrowserWindow | null): Promise<void> {
   const libRoot = library.location()
   const userData = app.getPath('userData')
+  const windowsUninstaller = windowsUninstallerPath()
   const options = {
     type: 'warning' as const,
     buttons: ['Cancel', 'Delete Everything'],
@@ -339,7 +511,9 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
       'This permanently deletes:\n' +
       `• your library — ${libRoot}\n` +
       '• settings, usage history, and caches\n' +
-      '• the app itself (moved to Trash)\n\n' +
+      (windowsUninstaller
+        ? '• the app itself (removed by the Windows uninstaller)\n\n'
+        : '• the app itself (moved to Trash)\n\n') +
       'This cannot be undone. Tip: use "Export all" first if you might want your library back.'
   }
   const { response } = win
@@ -349,8 +523,23 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
 
   ptys.killAll()
   // Data first (library may live outside userData if a custom folder was chosen).
+  // On Windows some userData files stay locked while the app runs; whatever is
+  // left, the uninstaller deletes once Grimoire has exited.
   await rm(libRoot, { recursive: true, force: true }).catch(() => undefined)
   await rm(userData, { recursive: true, force: true }).catch(() => undefined)
+  if (windowsUninstaller) {
+    if (!(await startWindowsUninstaller(windowsUninstaller))) {
+      await dialog.showMessageBox({
+        type: 'error',
+        message: "Couldn't start the Windows uninstaller",
+        detail:
+          'Your data has been deleted. To remove the app itself, open Windows Settings → Apps, ' +
+          'select Grimoire, and choose Uninstall.'
+      })
+    }
+    app.quit()
+    return
+  }
   if (process.platform === 'darwin') {
     const name = app.getName()
     await rm(join(homedir(), 'Library', 'Caches', name), { recursive: true, force: true }).catch(
@@ -376,8 +565,18 @@ async function uninstall(win: BrowserWindow | null): Promise<void> {
  * Minimal application menu: keeps clipboard/quit working (macOS requires the
  * roles for Cmd+C/V), drops Reload/DevTools in production, and deliberately
  * omits the Close Window role — Cmd+W is the renderer's close-tab shortcut.
+ *
+ * Packaged Windows gets no menu at all. There an application menu is drawn as
+ * a bar across the top of the window, and every item in it is inert: Chromium
+ * handles Ctrl+C/V/X/A/Z natively in text fields, the terminal consumes those
+ * keys before a menu accelerator could fire, and zoom/front are macOS-only.
+ * The bar would be pure clutter. Dev builds keep it for View → Reload/DevTools.
  */
 function buildMenu(): void {
+  if (process.platform === 'win32' && app.isPackaged) {
+    Menu.setApplicationMenu(null)
+    return
+  }
   const template: MenuItemConstructorOptions[] = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' } as MenuItemConstructorOptions] : []),
     { role: 'editMenu' },
@@ -398,14 +597,20 @@ function buildMenu(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    // "Open in Grimoire" from File Explorer while Grimoire is running.
+    const dir = existingDirOrEmpty(openFolderFromArgv(argv))
+    if (dir) pendingOpenFolder = dir
     const win = BrowserWindow.getAllWindows()[0]
     if (win) {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
-    } else {
-      createWindow()
+      if (dir) win.webContents.send(IPC.OpenFolder)
+    } else if (startupDone) {
+      // Before startup finishes (e.g. the first-run library dialog is still
+      // open) there are no IPC handlers yet; that window is coming anyway.
+      void createWindow()
     }
   })
 
@@ -469,9 +674,13 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
 
+    // Loaded before any window can ask for a pty: the default shell for new
+    // tabs comes from settings (pty.listShells reads them synchronously).
+    await settings.getSettings().catch(() => undefined)
     buildMenu()
     registerIpc()
-    createWindow()
+    startupDone = true
+    void createWindow()
 
     // Gap 5: global summon hotkey — show/hide the window (quake-style toggle).
     // Re-register whenever settings change; unregister on quit.
@@ -515,7 +724,7 @@ if (!app.requestSingleInstanceLock()) {
     })
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (BrowserWindow.getAllWindows().length === 0) void createWindow()
     })
   })
 

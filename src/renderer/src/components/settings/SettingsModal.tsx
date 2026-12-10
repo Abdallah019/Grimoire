@@ -5,6 +5,7 @@ import { loadSettingsSize, saveSettingsSize } from '../../lib/persist'
 import { useLibrary } from '../../hooks/useLibrary'
 import { useSettings } from '../../hooks/useSettings'
 import { useT } from '../../lib/i18n'
+import { shellLabel } from '../../lib/shells'
 import {
   COMMANDS,
   bindingFromEvent,
@@ -25,8 +26,14 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   const [fontFamilyDraft, setFontFamilyDraft] = useState(settings.fontFamily)
   const [summonDraft, setSummonDraft] = useState(settings.summonHotkey)
   const [libraryPath, setLibraryPath] = useState('')
+  // Installed shells, for the default-shell picker.
+  const [shellOptions, setShellOptions] = useState<string[]>([])
   const [status, setStatus] = useState<string | null>(null)
   const [appVersion, setAppVersion] = useState('')
+  // File Explorer's "Open in Grimoire" entry (Windows; installed app only).
+  const [explorerMenuState, setExplorerMenuState] = useState<'on' | 'off' | 'unsupported'>(
+    'unsupported'
+  )
 
   // Trash panel state (gap 31)
   const [trashOpen, setTrashOpen] = useState(false)
@@ -71,6 +78,8 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
   useEffect(() => {
     void window.api.library.getLocation().then(setLibraryPath)
     void window.api.app.getVersion().then(setAppVersion)
+    void window.api.shells.list().then(setShellOptions)
+    if (window.api.platform === 'win32') void window.api.explorerMenu.get().then(setExplorerMenuState)
   }, [])
 
   useEffect(() => {
@@ -316,6 +325,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           <option value="ar">العربية</option>
         </select>
 
+        <label className="field-label" htmlFor="set-default-shell">
+          {t('settings.defaultShell', 'Default shell for new tabs')}
+        </label>
+        <select
+          id="set-default-shell"
+          className="field-input"
+          value={shellOptions.includes(settings.defaultShell) ? settings.defaultShell : ''}
+          onChange={(e) => update({ defaultShell: e.target.value })}
+        >
+          <option value="">{t('settings.defaultShellSystem', 'System default')}</option>
+          {shellOptions.map((s) => (
+            <option key={s} value={s}>
+              {shellLabel(s, t)}
+            </option>
+          ))}
+        </select>
+
         <label className="field-label">{t('settings.theme', 'Theme')}</label>
         <div className="theme-grid">
           {THEMES.map((theme) => (
@@ -430,6 +456,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
           />
           <span>Reopen tabs &amp; connections on launch</span>
         </label>
+        {window.api.platform === 'win32' && (
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={explorerMenuState === 'on'}
+              disabled={explorerMenuState === 'unsupported'}
+              onChange={(e) =>
+                void window.api.explorerMenu.set(e.target.checked).then(setExplorerMenuState)
+              }
+            />
+            <span>
+              {t('settings.explorerMenu', 'Add “Open in Grimoire” to File Explorer’s right-click menu')}
+              {explorerMenuState === 'unsupported' &&
+                ` (${t('settings.explorerMenuInstalledOnly', 'installed app only')})`}
+            </span>
+          </label>
+        )}
         <p className="settings-hint">
           Snippets and pastes are typed into the terminal — you press Enter yourself to
           run them. Multi-line pastes always ask first.
@@ -489,7 +532,11 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
             className="btn-ghost btn-sm"
             onClick={() => void window.api.library.revealLocation()}
           >
-            {window.api.platform === 'darwin' ? 'Show in Finder' : 'Show folder'}
+            {window.api.platform === 'darwin'
+              ? t('settings.showInFinder', 'Show in Finder')
+              : window.api.platform === 'win32'
+                ? t('settings.showInExplorer', 'Show in Explorer')
+                : t('settings.showFolder', 'Show folder')}
           </button>
         </div>
         <p className="settings-hint">
@@ -552,6 +599,23 @@ export default function SettingsModal({ onClose }: { onClose(): void }): ReactEl
         {appVersion && (
           <p className="settings-hint" style={{ marginTop: 8, opacity: 0.5 }}>
             Grimoire {appVersion}
+            {/* Windows only: which console layer the terminals run on. Main only
+                sends windowsPty when it had to fall back from the bundled
+                conpty.dll to Windows' built-in ConPTY. */}
+            {window.api.platform === 'win32' &&
+              ` · ${
+                window.api.windowsPty
+                  ? t('settings.consoleCompat', 'Windows console: compatibility mode')
+                  : t('settings.consoleModern', 'Windows console: modern')
+              }`}
+          </p>
+        )}
+        {appVersion && window.api.platform === 'win32' && window.api.windowsPty && (
+          <p className="form-error">
+            {t(
+              'settings.consoleCompatHint',
+              'Full-screen programs such as Claude Code may draw incorrectly in this mode (text overlapping or cut off). Reinstalling Grimoire from a current installer fixes it.'
+            )}
           </p>
         )}
 

@@ -41,6 +41,7 @@ import { useLibrary } from './hooks/useLibrary'
 import { useDialogArrowNav } from './hooks/useDialogArrowNav'
 import { ConfirmHost } from './lib/confirm'
 import { useT } from './lib/i18n'
+import { shellLabel } from './lib/shells'
 
 /** Reducer init: restore the previous layout when enabled, else one shell. */
 function initWorkspace(): ReturnType<typeof initialWorkspace> {
@@ -104,6 +105,10 @@ export default function App(): ReactElement {
   const { settings } = useSettings()
   const lib = useLibrary()
   const { t, rtl } = useT()
+  // For callbacks created once (useMemo/useCallback) that show notices: always
+  // the current language.
+  const tRef = useRef(t)
+  tRef.current = t
 
   // Arrow keys move between a dialog's option buttons; Enter activates the
   // focused one. One global listener covers every dialog (see the hook).
@@ -121,10 +126,11 @@ export default function App(): ReactElement {
     return () => clearTimeout(timer)
   }, [notice])
 
-  // The new-tab dialog's shell list never changes during a run; load it once.
+  // The installed shells (default first) for the new-tab dialog and the top-bar
+  // pill. Reloaded when Settings changes the default shell, which reorders it.
   useEffect(() => {
     void window.api.shells.list().then(setShells)
-  }, [])
+  }, [settings.defaultShell])
 
   // Theme drives the chrome CSS variables app-wide.
   useEffect(() => {
@@ -162,6 +168,47 @@ export default function App(): ReactElement {
   }, [])
 
   const { tabs, activeTabId } = workspace
+
+  // File Explorer's "Open in Grimoire" (Windows): open a tab in that folder —
+  // the one Grimoire was launched for, and any asked for while it's running.
+  // Main keeps the folder until taken, so the startup take and the ping can't
+  // both get it.
+  useEffect(() => {
+    const openPending = (atStartup: boolean): void => {
+      void window.api.app.takeOpenFolder().then((dir) => {
+        if (!dir) return
+        // Launched for a folder: that tab replaces the usual plain home-folder
+        // tab rather than opening beside it (only a lone, untouched shell tab).
+        const tabsNow = workspaceRef.current.tabs
+        const lone = atStartup && tabsNow.length === 1 ? tabsNow[0] : undefined
+        const s = lone?.sessions.length === 1 ? lone.sessions[0] : undefined
+        const plain = lone && s && !lone.customTitle && !s.customTitle && !s.sshHost && !s.cwd
+        dispatch({ type: 'new-tab', cwd: dir })
+        if (plain) dispatch({ type: 'close-tab', tabId: lone.id })
+      })
+    }
+    openPending(true)
+    return window.api.app.onOpenFolder(() => openPending(false))
+  }, [])
+
+  // What the focused pane is running, for the topbar indicator: the host for a
+  // connection, else its shell. A shell missing from main's list (none chosen,
+  // or since uninstalled) runs the default, which main lists first.
+  const activeTab = tabs.find((tab) => tab.id === activeTabId)
+  const activeSession = activeTab?.sessions.find((s) => s.key === activeTab.activeSession)
+  let activeShell = '' // full path or ssh destination — the indicator's tooltip
+  let activeShellLabel = '' // what the indicator shows
+  if (activeSession?.sshHost) {
+    activeShell = `ssh ${activeSession.sshHost}`
+    activeShellLabel = activeShell
+  } else if (activeSession) {
+    activeShell =
+      activeSession.shell && shells.includes(activeSession.shell)
+        ? activeSession.shell
+        : (shells[0] ?? '')
+    activeShellLabel = activeShell ? shellLabel(activeShell, t) : ''
+  }
+
   const workspaceRef = useRef(workspace)
   workspaceRef.current = workspace
   const paletteOpenRef = useRef(paletteOpen)
@@ -213,7 +260,12 @@ export default function App(): ReactElement {
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId)
         const typer = tab ? typersRef.current.get(tab.activeSession) : undefined
         if (!typer) {
-          setNotice(`No open terminal — press ${modLabel}T to open one`)
+          setNotice(
+            tRef.current('notice.noTerminal', 'No open terminal — press {key}T to open one').replace(
+              '{key}',
+              modLabel
+            )
+          )
           return 'none'
         }
         // ADR 0002: typed verbatim, never append a newline — the user presses
@@ -315,11 +367,18 @@ export default function App(): ReactElement {
   const openInEditor = useCallback(async (): Promise<void> => {
     const cwd = await getActiveCwd()
     if (!cwd) {
-      setNotice('Open in VS Code needs a local shell tab with a folder')
+      setNotice(
+        tRef.current(
+          'notice.editorNoFolder',
+          "Open in VS Code works in local shell tabs — this tab's folder isn't known."
+        )
+      )
       return
     }
     const result = await window.api.editor.open(cwd)
-    if (result === 'failed') setNotice("Couldn't open VS Code — is it installed?")
+    if (result === 'failed') {
+      setNotice(tRef.current('notice.editorFailed', "Couldn't open VS Code — is it installed?"))
+    }
   }, [getActiveCwd])
 
   useEffect(() => {
@@ -470,6 +529,17 @@ export default function App(): ReactElement {
         >
           +
         </button>
+        {activeShellLabel && (
+          // Shows what the focused pane is running (e.g. Windows PowerShell);
+          // hover for the full path or ssh destination.
+          <span
+            className="shell-indicator"
+            dir="auto"
+            title={`${t('topbar.shell', 'Running in the focused pane')}: ${activeShell}`}
+          >
+            {activeShellLabel}
+          </span>
+        )}
         <button
           className="icon-button"
           aria-label={t('topbar.openInEditor', 'Open in VS Code')}
@@ -535,8 +605,8 @@ export default function App(): ReactElement {
                     onFocus={() =>
                       dispatch({ type: 'focus-session', tabId: tab.id, sessionKey: session.key })
                     }
-                    onPtyCreated={(ptyId) =>
-                      dispatch({ type: 'pty-created', sessionKey: session.key, ptyId })
+                    onPtyCreated={(ptyId, shell) =>
+                      dispatch({ type: 'pty-created', sessionKey: session.key, ptyId, shell })
                     }
                     onExited={() => {
                       typersRef.current.delete(session.key)

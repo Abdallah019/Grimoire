@@ -84,6 +84,23 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* What the focused pane is running ("Windows PowerShell", "ssh host"), shown
+   as a quiet pill next to the + button. Display only. */
+.shell-indicator {
+  flex: none;
+  max-width: 200px;
+  padding: 0 9px;
+  line-height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-app-region: no-drag;
+}
+
 .icon-button {
   width: 26px;
   height: 26px;

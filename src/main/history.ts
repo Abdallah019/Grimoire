@@ -56,14 +56,37 @@ function parseEntries(raw: string, format: 'zsh-or-bash' | 'fish'): string[] {
 }
 
 /**
+ * PSReadLine writes one command per line (CRLF on Windows). A multi-line
+ * command is saved with a backtick ending every line but its last — the same
+ * rule PSReadLine itself uses to read the file back. Fold those lines into one
+ * entry so the picker offers the whole command, not its fragments.
+ */
+function parsePowerShellEntries(raw: string): string[] {
+  const entries: string[] = []
+  let current: string | null = null
+  for (const line of raw.split(/\r?\n/)) {
+    const continues = line.endsWith('`')
+    const text = continues ? line.slice(0, -1) : line
+    current = current === null ? text : `${current}\n${text}`
+    if (!continues) {
+      if (current) entries.push(current)
+      current = null
+    }
+  }
+  if (current) entries.push(current)
+  return entries
+}
+
+/**
  * Best-effort read of the user's shell history (local files only, ADR 0003).
  * Returns deduped commands, most recent first, capped at CAP.
  */
 export async function readShellHistory(): Promise<string[]> {
   const home = homedir()
-  const candidates: Array<{ path: string; format: 'zsh-or-bash' | 'fish' }> =
+  const candidates: Array<{ path: string; format: 'zsh-or-bash' | 'fish' | 'powershell' }> =
     process.platform === 'win32'
       ? [
+          // Windows PowerShell and PowerShell 7 share this PSReadLine file.
           {
             path: join(
               process.env.APPDATA ?? join(home, 'AppData', 'Roaming'),
@@ -73,8 +96,10 @@ export async function readShellHistory(): Promise<string[]> {
               'PSReadLine',
               'ConsoleHost_history.txt'
             ),
-            format: 'zsh-or-bash'
-          }
+            format: 'powershell'
+          },
+          // Git Bash keeps a plain bash history in the Windows home folder.
+          { path: join(home, '.bash_history'), format: 'zsh-or-bash' }
         ]
       : [
           { path: join(home, '.zsh_history'), format: 'zsh-or-bash' },
@@ -92,7 +117,7 @@ export async function readShellHistory(): Promise<string[]> {
     } catch {
       continue
     }
-    const entries = parseEntries(raw, format)
+    const entries = format === 'powershell' ? parsePowerShellEntries(raw) : parseEntries(raw, format)
     // Most recent entries are at the end of the file — walk backwards.
     for (let i = entries.length - 1; i >= 0 && out.length < CAP; i--) {
       const line = entries[i].trim()

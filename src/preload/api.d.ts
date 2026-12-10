@@ -5,8 +5,10 @@ import type {
   LibraryKind,
   LibraryItemMap,
   PtyCreateOptions,
+  PtyCreated,
   RunLogEntry,
-  UsageMap
+  UsageMap,
+  WindowsPtyInfo
 } from '../shared/types'
 
 export interface BackupEntry {
@@ -40,11 +42,15 @@ export interface SaveConflict {
 /** The complete surface exposed to the renderer via contextBridge as `window.api`. */
 export interface RendererApi {
   platform: NodeJS.Platform
+  /** xterm's `windowsPty` option for this machine; undefined off Windows. */
+  windowsPty: WindowsPtyInfo | undefined
   pty: {
-    create(opts: PtyCreateOptions): Promise<string>
+    create(opts: PtyCreateOptions): Promise<PtyCreated>
     write(id: string, data: string): void
     resize(id: string, cols: number, rows: number): void
     kill(id: string): void
+    /** Make ConPTY drop its copy of the screen after a local clear (Windows; no-op elsewhere). */
+    clear(id: string): void
     onData(listener: (id: string, data: string) => void): () => void
     onExit(listener: (id: string, exitCode: number) => void): () => void
     onTitle(listener: (id: string, title: string) => void): () => void
@@ -64,6 +70,10 @@ export interface RendererApi {
     write(text: string): Promise<void>
     /** Read text from the OS clipboard. */
     read(): Promise<string>
+  }
+  files: {
+    /** Local path of a dropped File ('' if it has none, e.g. text dragged from a page). */
+    pathFor(file: File): string
   }
   library: {
     list<K extends LibraryKind>(kind: K): Promise<LibraryItemMap[K][]>
@@ -144,10 +154,23 @@ export interface RendererApi {
     uninstall(): Promise<void>
     /** Returns the Electron app version string (e.g. "0.3.0"). */
     getVersion(): Promise<string>
+    /** A folder to open in a new tab (File Explorer's "Open in Grimoire"), or ''. Consumes it. */
+    takeOpenFolder(): Promise<string>
+    /** Fires when "Open in Grimoire" is used while running — then call takeOpenFolder. */
+    onOpenFolder(listener: () => void): () => void
+  }
+  /** File Explorer's "Open in Grimoire" right-click entry (Windows, installed app only). */
+  explorerMenu: {
+    get(): Promise<'on' | 'off' | 'unsupported'>
+    set(enabled: boolean): Promise<'on' | 'off' | 'unsupported'>
   }
   window: {
     /** Subscribe to OS full-screen enter/leave (fires once on load). Returns unsubscribe. */
     onFullScreenChange(listener: (isFullScreen: boolean) => void): () => void
+    /** Bring this window to the front (restoring it if minimized). */
+    focus(): void
+    /** Flash the taskbar/dock icon until the window is focused (no-op if it is). */
+    requestAttention(): void
   }
 }
 

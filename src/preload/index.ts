@@ -1,6 +1,7 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
+import { decodeWindowsPtyArg } from '../shared/types'
 import type { RendererApi } from './api'
 
 // Sandbox-safe: only 'electron' plus bundled shared code; no other Node APIs.
@@ -20,6 +21,9 @@ function subscribe<Args extends unknown[]>(
 
 const api: RendererApi = {
   platform: process.platform,
+  // Static platform facts like `platform` above — read straight from argv so a
+  // pane can configure xterm synchronously as it mounts.
+  windowsPty: decodeWindowsPtyArg(process.argv),
   pty: {
     create: (opts) => ipcRenderer.invoke(IPC.PtyCreate, opts),
     write: (id, data) => {
@@ -30,6 +34,9 @@ const api: RendererApi = {
     },
     kill: (id) => {
       ipcRenderer.send(IPC.PtyKill, id)
+    },
+    clear: (id) => {
+      ipcRenderer.send(IPC.PtyClear, id)
     },
     onData: (listener) => subscribe<[string, string]>(IPC.PtyData, listener),
     onExit: (listener) => subscribe<[string, number]>(IPC.PtyExit, listener),
@@ -45,6 +52,16 @@ const api: RendererApi = {
   clipboard: {
     write: (text) => ipcRenderer.invoke(IPC.ClipboardWrite, text),
     read: () => ipcRenderer.invoke(IPC.ClipboardRead)
+  },
+  files: {
+    // Electron removed File.path; webUtils is the sandbox-safe replacement.
+    pathFor: (file) => {
+      try {
+        return webUtils.getPathForFile(file)
+      } catch {
+        return ''
+      }
+    }
   },
   library: {
     list: (kind) => ipcRenderer.invoke(IPC.LibraryList, kind),
@@ -103,10 +120,22 @@ const api: RendererApi = {
   },
   app: {
     uninstall: () => ipcRenderer.invoke(IPC.AppUninstall),
-    getVersion: () => ipcRenderer.invoke(IPC.AppVersion)
+    getVersion: () => ipcRenderer.invoke(IPC.AppVersion),
+    takeOpenFolder: () => ipcRenderer.invoke(IPC.OpenFolderTake),
+    onOpenFolder: (listener) => subscribe<[]>(IPC.OpenFolder, listener)
+  },
+  explorerMenu: {
+    get: () => ipcRenderer.invoke(IPC.ExplorerMenuGet),
+    set: (enabled) => ipcRenderer.invoke(IPC.ExplorerMenuSet, enabled)
   },
   window: {
-    onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener)
+    onFullScreenChange: (listener) => subscribe<[boolean]>(IPC.WindowFullScreen, listener),
+    focus: () => {
+      ipcRenderer.send(IPC.WindowFocus)
+    },
+    requestAttention: () => {
+      ipcRenderer.send(IPC.WindowAttention)
+    }
   }
 }
 

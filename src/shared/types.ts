@@ -145,6 +145,11 @@ export interface AppSettings {
    * uses its built-in default (see renderer lib/keybindings.ts).
    */
   keybindings: Record<string, string>
+  /**
+   * Shell for new tabs (a shell-list entry from main), or '' for the system
+   * default. Ignored if it's no longer installed.
+   */
+  defaultShell: string
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -157,7 +162,97 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rightClickPaste: false,
   restoreTabsOnLaunch: true,
   language: 'en',
-  keybindings: {}
+  keybindings: {},
+  defaultShell: ''
+}
+
+/**
+ * What xterm needs to know about a Windows pty (its `windowsPty` option).
+ * Undefined off Windows, where none of these heuristics apply.
+ */
+export interface WindowsPtyInfo {
+  backend: 'conpty' | 'winpty'
+  buildNumber: number
+}
+
+/**
+ * The Windows build where node-pty switches from winpty to ConPTY. node-pty makes
+ * the same check internally against os.release(), so deriving our value from the
+ * same string keeps the two in agreement about which backend is actually running.
+ */
+const CONPTY_MIN_BUILD = 18309
+
+/** ConPTY reflows wrapped lines itself from this build on. */
+const CONPTY_REFLOW_BUILD = 21376
+
+/**
+ * Derive xterm's `windowsPty` option from `os.release()` ("10.0.19045").
+ *
+ * Describes **Windows' built-in ConPTY**, the fallback backend. When node-pty's
+ * bundled conpty.dll is available the app runs ConPTY in passthrough mode, where
+ * the program's own escape sequences reach xterm and none of the workarounds
+ * below apply — main passes `undefined` instead (see `conptyPassthroughAvailable`
+ * in src/main/pty.ts).
+ *
+ * xterm gates two Windows-only behaviors on this option, and both matter for
+ * full-screen TUIs that redraw constantly:
+ *
+ * - **Resize.** ConPTY reprints its whole view of the screen after a resize, so
+ *   xterm must append blank rows. Told nothing, xterm assumes a Unix pty and
+ *   instead pulls lines back *out of* scrollback to fill the new rows — which
+ *   ConPTY then reprints on top of, duplicating some lines and losing others.
+ * - **Reflow.** Below build {@link CONPTY_REFLOW_BUILD} ConPTY rewraps long lines
+ *   itself. xterm must not rewrap them a second time or the text is garbled.
+ */
+export function windowsPtyInfo(
+  platform: string,
+  osRelease: string
+): WindowsPtyInfo | undefined {
+  if (platform !== 'win32') return undefined
+  // "10.0.19045" → 19045. An unparseable release falls back to the oldest build
+  // that gets ConPTY: the conservative choice, since it leaves reflow disabled.
+  const parsed = Number(osRelease.split('.')[2])
+  const buildNumber = Number.isInteger(parsed) && parsed > 0 ? parsed : CONPTY_MIN_BUILD
+  return {
+    backend: buildNumber >= CONPTY_MIN_BUILD ? 'conpty' : 'winpty',
+    buildNumber
+  }
+}
+
+/**
+ * Command-line switch main hands the preload (via `additionalArguments`) carrying
+ * the {@link WindowsPtyInfo}. xterm needs it when the Terminal is *constructed*,
+ * which is far too early for an async IPC round-trip, and the sandboxed preload
+ * has no `os.release()` of its own — so it travels as an argv flag instead.
+ */
+const WINDOWS_PTY_ARG = '--grimoire-windows-pty='
+
+export function encodeWindowsPtyArg(info: WindowsPtyInfo): string {
+  return `${WINDOWS_PTY_ARG}${info.backend}:${info.buildNumber}`
+}
+
+/** Read back what {@link encodeWindowsPtyArg} wrote; undefined when absent/malformed. */
+export function decodeWindowsPtyArg(argv: readonly string[]): WindowsPtyInfo | undefined {
+  const arg = argv.find((value) => value.startsWith(WINDOWS_PTY_ARG))
+  if (!arg) return undefined
+  const [backend, build] = arg.slice(WINDOWS_PTY_ARG.length).split(':')
+  const buildNumber = Number(build)
+  if (backend !== 'conpty' && backend !== 'winpty') return undefined
+  if (!Number.isInteger(buildNumber) || buildNumber <= 0) return undefined
+  return { backend, buildNumber }
+}
+
+/**
+ * pty:create rejects with this in its message when a Connection can't start
+ * because no ssh client is installed; the renderer explains how to add one.
+ */
+export const SSH_NOT_FOUND_ERROR = 'grimoire:ssh-not-found'
+
+/** What pty:create returns: the pty id, and for a local shell which one it ran. */
+export interface PtyCreated {
+  id: string
+  /** The shell-list entry actually launched (the default when none was asked for); undefined for ssh. */
+  shell?: string
 }
 
 export interface PtyCreateOptions {
