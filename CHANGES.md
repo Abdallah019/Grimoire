@@ -5,6 +5,14 @@ Every notable change to Grimoire, **newest version first**. Each version (matchi
 **Removed** (use whichever apply). Kept by hand in the same commit that bumps the
 version; no changelog tooling or dependency (ADR 0003).
 
+## 0.28.2 — 2026-12-11
+
+### Fixed
+- **Right-click in Claude Code pastes once, not twice.** Claude Code pastes on
+  right-click too, so Grimoire's paste and its own both landed. While
+  *Right-click pastes from clipboard* is on, the click now stays with Grimoire —
+  so programs with their own right-click action (such as Vim's menu) don't get it.
+
 ## 0.28.1 — 2026-12-10
 
 ### Fixed
