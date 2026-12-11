@@ -272,6 +272,18 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
     }
     container.addEventListener('contextmenu', onContextMenu)
 
+    // While right-click pastes, keep the click itself from the running program:
+    // xterm reports it to anything that tracks the mouse, and Claude Code pastes
+    // on right-click too, so the text landed twice. Capture phase beats xterm's
+    // own mousedown handler, which also takes focus — so do that here instead.
+    const onRightMouseDown = (event: MouseEvent): void => {
+      if (event.button !== 2 || !settingsRef.current.rightClickPaste) return
+      event.preventDefault()
+      event.stopPropagation()
+      term.focus()
+    }
+    container.addEventListener('mousedown', onRightMouseDown, true)
+
     // Dropping files or folders onto the pane types their paths, quoted for
     // this pane's shell (as Windows Terminal and Terminal.app do). It goes in
     // as a paste, so a program that asked for bracketed paste (Claude Code
@@ -409,6 +421,7 @@ export default function TerminalPane(props: TerminalPaneProps): ReactElement {
       observer.disconnect()
       container.removeEventListener('paste', onPaste, true)
       container.removeEventListener('contextmenu', onContextMenu)
+      container.removeEventListener('mousedown', onRightMouseDown, true)
       container.removeEventListener('dragover', onDragOver)
       container.removeEventListener('drop', onDrop)
       propsRef.current.registerTyper(null)
